@@ -1,0 +1,381 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "Archive service cho dữ liệu giao dịch lạnh: tra cứu theo key + ngày, kết quả async qua webhook.",
+        "title": "ColdBoy API",
+        "contact": {},
+        "version": "1.0"
+    },
+    "basePath": "/",
+    "paths": {
+        "/health": {
+            "get": {
+                "description": "Kiểm DB của ColdBoy, Oracle nguồn (khi luồng dump bật) và thư mục archive trên NAS.\nLỗi bất kỳ trả 503.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Tình trạng service",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.HealthResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.HealthResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/webhooks": {
+            "post": {
+                "description": "Đăng ký URL nhận kết quả của namespace; đăng ký lại cùng URL thì cập nhật (active=false để tắt).\nMột namespace có thể có nhiều webhook; mỗi kết quả được gửi tới mọi webhook đang bật.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Đăng ký webhook (admin)",
+                "parameters": [
+                    {
+                        "description": "Namespace và URL",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.RegisterWebhookRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.Webhook"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "namespace không tồn tại",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/records:lookup": {
+            "post": {
+                "description": "Tối đa 1000 key của một ngày. Key đã có kết quả trả async=false kèm snapshot (hoặc error); key mới\nghi PENDING, trả async=true, kết quả gửi sau qua webhook của namespace (hoặc GET /v1/requests/{id}).\nGửi lại cùng key + ngày không tạo yêu cầu mới, không tính hạn mức. Vượt hạn mức tháng trả 429,\nkhông ghi yêu cầu nào.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "records"
+                ],
+                "summary": "Tra cứu batch (async)",
+                "parameters": [
+                    {
+                        "description": "Namespace, ngày và danh sách key",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.LookupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.LookupResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "namespace không tồn tại",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "vượt hạn mức tháng",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/requests/{requestId}": {
+            "get": {
+                "description": "Dự phòng khi webhook không tới: trạng thái PENDING / VALIDATED / FAILED và snapshot khi có.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "records"
+                ],
+                "summary": "Lấy kết quả một yêu cầu",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID yêu cầu",
+                        "name": "requestId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.RequestStatus"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "httpapi.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "INVALID_REQUEST"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "references: tối đa 1000 key"
+                }
+            }
+        },
+        "httpapi.HealthResponse": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "degraded"
+                    ],
+                    "example": "ok"
+                }
+            }
+        },
+        "httpapi.LookupRequest": {
+            "type": "object",
+            "required": [
+                "date",
+                "namespace",
+                "references"
+            ],
+            "properties": {
+                "date": {
+                    "description": "Date: ngày archive \"YYYY-MM-DD\", hoặc timestamp RFC 3339 (ColdBoy tự đổi về ngày theo múi giờ cấu hình).",
+                    "type": "string",
+                    "example": "2025-05-01"
+                },
+                "namespace": {
+                    "type": "string",
+                    "example": "ms-pp-ibft2"
+                },
+                "references": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "R1",
+                        "R2"
+                    ]
+                }
+            }
+        },
+        "httpapi.LookupResponse": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.LookupResult"
+                    }
+                }
+            }
+        },
+        "httpapi.LookupResult": {
+            "type": "object",
+            "properties": {
+                "async": {
+                    "description": "Async: true = chưa có kết quả (PENDING), sẽ gửi qua webhook; false = đã chốt, kết quả nằm ở đây.",
+                    "type": "boolean",
+                    "example": false
+                },
+                "error": {
+                    "description": "Error: lý do FAILED (NOT_FOUND: ngày đó không có key; ARCHIVE_ERROR: đọc archive lỗi).",
+                    "type": "string",
+                    "example": ""
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "R1"
+                },
+                "requestId": {
+                    "type": "string",
+                    "example": "019a8f6e-8a1f-7f63-9d3c-2a4b1f0e7c11"
+                },
+                "snapshot": {
+                    "description": "Snapshot: mảng các bản ghi có key này trong ngày (thường một phần tử), mỗi bản ghi đủ mọi cột của bảng\nnguồn. null khi chưa có hoặc FAILED.",
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "PENDING",
+                        "VALIDATED",
+                        "FAILED"
+                    ],
+                    "example": "VALIDATED"
+                }
+            }
+        },
+        "httpapi.RegisterWebhookRequest": {
+            "type": "object",
+            "required": [
+                "namespace",
+                "url"
+            ],
+            "properties": {
+                "active": {
+                    "description": "Active: false để tắt webhook đã đăng ký (mặc định true).",
+                    "type": "boolean",
+                    "example": true
+                },
+                "namespace": {
+                    "type": "string",
+                    "example": "ms-pp-ibft2"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://client.example.com/coldboy/callback"
+                }
+            }
+        },
+        "httpapi.RequestStatus": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string",
+                    "example": "2025-06-10T08:30:15.123Z"
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2025-05-01"
+                },
+                "error": {
+                    "type": "string",
+                    "example": ""
+                },
+                "namespace": {
+                    "type": "string",
+                    "example": "ms-pp-ibft2"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "R2"
+                },
+                "requestId": {
+                    "type": "string",
+                    "example": "019a8f6e-8a1f-7f63-9d3c-2a4b1f0e7c11"
+                },
+                "retryCount": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "snapshot": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "PENDING",
+                        "VALIDATED",
+                        "FAILED"
+                    ],
+                    "example": "VALIDATED"
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "example": "2025-06-10T08:30:20.456Z"
+                }
+            }
+        },
+        "httpapi.Webhook": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "id": {
+                    "type": "string",
+                    "example": "019a8f6e-1d3b-7e6a-9f7c-8b0d2e4a6c13"
+                },
+                "namespace": {
+                    "type": "string",
+                    "example": "ms-pp-ibft2"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://client.example.com/coldboy/callback"
+                }
+            }
+        }
+    }
+}

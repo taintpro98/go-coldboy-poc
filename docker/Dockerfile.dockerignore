@@ -1,0 +1,14 @@
+# BuildKit đọc file này khi build bằng -f docker/Dockerfile (context là thư mục gốc repo).
+.git
+.github
+.vscode
+.idea
+bin
+dist
+data
+docs
+test/testdata
+**/*_test.go
+**/.DS_Store
+.env
+.env.*

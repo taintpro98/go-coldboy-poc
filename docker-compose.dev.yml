@@ -1,0 +1,67 @@
+# Môi trường dev: Oracle + migrate + ColdBoy (API + lịch dump + lịch lookup).
+#
+#   docker compose -f docker-compose.dev.yml up --build     chạy (lần đầu Oracle khởi tạo ~1-2 phút)
+#   docker compose -f docker-compose.dev.yml down           dừng, giữ dữ liệu
+#   docker compose -f docker-compose.dev.yml down -v        dừng và xoá dữ liệu (Oracle, NAS giả lập)
+#
+# API: http://localhost:8080/health, Swagger: http://localhost:8080/docs
+# Oracle từ máy host: localhost:1522/FREEPDB1, user coldboy (1522 để không đụng Oracle của parquet-profile).
+# Mật khẩu dev mặc định "coldboy"; đổi bằng biến môi trường COLDBOY_ORACLE_PASSWORD.
+
+x-coldboy: &coldboy
+  image: coldboy:dev
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  environment:
+    COLDBOY_CONFIG: /etc/coldboy/config.yml
+    COLDBOY_ORACLE_PASSWORD: ${COLDBOY_ORACLE_PASSWORD:-coldboy}
+  volumes:
+    - ./configs/config.local.yml:/etc/coldboy/config.yml:ro
+    - coldboy-work:/var/lib/coldboy/data/work
+    - coldboy-nas:/var/lib/coldboy/data/nas
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    ports:
+      - "127.0.0.1:1522:1521"
+    environment:
+      ORACLE_RANDOM_PASSWORD: "yes"
+      APP_USER: coldboy
+      APP_USER_PASSWORD: ${COLDBOY_ORACLE_PASSWORD:-coldboy}
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+      # Bảng nguồn IBFT2 + dữ liệu mẫu 5 ngày gần nhất; chỉ chạy khi volume Oracle mới (down -v để tạo lại).
+      - ./scripts/dev/oracle-init:/container-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "/opt/oracle/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  # Chạy migration một lần rồi thoát; coldboy chỉ khởi động khi bước này thành công.
+  migrate:
+    <<: *coldboy
+    entrypoint: ["/usr/local/bin/migrate"]
+    command: ["up"]
+    restart: "no"
+    depends_on:
+      oracle:
+        condition: service_healthy
+
+  coldboy:
+    <<: *coldboy
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 40s # > stopTimeout 30s của fx: chờ request và lượt lịch đang chạy dừng êm
+
+volumes:
+  oracle-data:
+  coldboy-work:
+  coldboy-nas:

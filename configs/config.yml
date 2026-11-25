@@ -1,0 +1,103 @@
+# Cấu hình MẪU của ColdBoy, có đủ mọi key. Đọc bởi configs/config.go; đường dẫn đổi bằng biến môi trường
+# COLDBOY_CONFIG. Môi trường khác: chép thành configs/config.<tên>.yml (bị gitignore, trừ config.local.yml).
+# Key nào bỏ trống dùng giá trị mặc định (configs.Default). Key gõ sai tên là lỗi lúc khởi động.
+# ${TEN_BIEN} được thay bằng biến môi trường; không ghi mật khẩu thẳng vào file.
+
+# Múi giờ của mọi lịch.
+timezone: Asia/Ho_Chi_Minh
+
+# Luồng 1: HTTP API.
+api:
+  enabled: true
+  addr: ":8080"
+  swagger: true # Swagger UI tại /docs
+
+# Luồng 2: lịch dump Oracle → NAS. Chỉ MỘT instance được bật (single writer).
+# schedule: cron 5 trường (phút giờ ngày tháng thứ), hoặc @every 10s, @hourly, @daily.
+dump:
+  enabled: true
+  schedule: "0 1 * * *"
+  timeout: 6h # thời gian tối đa một lượt
+  max_days_per_run: 0 # số ngày tối đa một lượt (0 = mọi ngày còn thiếu)
+
+# Luồng 3: lịch worker xử lý yêu cầu PENDING và gửi webhook.
+lookup:
+  enabled: true
+  schedule: "@every 10s"
+  timeout: 5m
+  batch_size: 1000 # số yêu cầu PENDING tối đa một lượt
+  max_retries: 5 # đọc archive lỗi quá số lần này thì FAILED
+  retry_backoff: 1m # chờ trước lần thử lại, nhân đôi mỗi lần (tối đa 1h)
+  wait_backoff: 10m # ngày chưa được dump: kiểm lại sau khoảng này (không tính là lỗi)
+
+# Gửi kết quả về webhook của namespace (mỗi yêu cầu đã chốt x mỗi webhook đang bật = một lượt gửi).
+webhook:
+  timeout: 10s
+  max_attempts: 10
+  backoff: 30s # nhân đôi mỗi lần, tối đa 1h
+  batch_size: 500
+
+# Namespace: mỗi namespace một bảng nguồn, archive riêng theo ngày, hạn mức tra cứu riêng.
+# Đồng bộ vào bảng COLD_NAMESPACE lúc khởi động.
+namespaces:
+  - name: ms-pp-ibft2
+    description: Giao dịch IBFT2
+    prefix: ibft2 # archive: <archive.root>/ms-pp-ibft2/YYYY/MM/ibft2-YYYYMMDD
+    table: IBFT2_TRANSACTION_LOG # bảng nguồn, có thể SCHEMA.TABLE
+    key_column: TRANSACTION_REFERENCE_NUMBER # cột client tra (references)
+    date_column: CREATED_AT # cột chia ngày
+    id_column: ID # sắp các dòng trùng key
+    start_date: "2024-01-01" # ngày đầu tiên cần archive
+    min_age_days: 1 # chỉ archive ngày cũ hơn hôm nay ít nhất 1 ngày
+    query_limit_per_month: 2000
+
+# Oracle chứa bảng nguồn (đọc khi dump). Có thể là cùng DB với database.oracle.
+source:
+  fetch_size: 1000 # số dòng mỗi lô
+  oracle:
+    username: coldboy_reader
+    password: ${COLDBOY_SOURCE_PASSWORD} # hoặc password_file
+    connect_string: localhost:1521/FREEPDB1
+    config_dir: ""
+    lib_dir: ""
+    pool:
+      min_sessions: 1
+      max_sessions: 2
+
+# Archive RocksDB: mỗi ngày của một namespace là một thư mục <root>/<namespace>/YYYY/MM/<prefix>-YYYYMMDD.
+archive:
+  root: ./data/nas # thư mục NAS (prod: điểm mount NAS, ví dụ /nas/cold)
+  work_dir: ./data/work # ổ cục bộ: archive đang ghi + file LOG của RocksDB; không đặt trên NAS
+  rocksdb: # cấu hình đã đo ở POC; đổi nén chỉ ảnh hưởng archive ghi sau
+    block_size: 65536
+    bloom_bits_per_key: 10
+    block_cache_bytes: 67108864 # dùng chung cho mọi archive đang mở để tra
+    partitioned_index: true
+    metadata_block_size: 4096
+    zstd_level: 3
+    zstd_dict_bytes: 65536
+    zstd_train_bytes: 6553600
+    zstd_dict_buffer_bytes: 67108864
+
+database:
+  driver: sqlite # oracle | sqlite
+
+  sqlite:
+    path: ./data/coldboy.db # thư mục cha phải có sẵn
+    busy_timeout: 5s
+    synchronous: FULL # FULL | NORMAL | EXTRA
+    max_open_conns: 4
+
+  oracle:
+    username: coldboy
+    password: ${COLDBOY_ORACLE_PASSWORD} # hoặc password_file: /run/secrets/oracle-password
+    connect_string: localhost:1521/FREEPDB1 # host:port/service | tcps://host:port/service | alias TNS
+    config_dir: "" # thư mục tnsnames.ora / sqlnet.ora / wallet
+    lib_dir: "" # thư mục Oracle Instant Client (macOS); Linux dùng đường dẫn hệ thống
+    pool:
+      min_sessions: 1
+      max_sessions: 10
+      increment: 1
+      wait_timeout: 5s
+      max_lifetime: 1h
+      session_timeout: 5m

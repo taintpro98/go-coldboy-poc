@@ -1,0 +1,54 @@
+# Cấu hình docker dev local (docker-compose.dev.yml): Oracle chạy trong compose, NAS giả lập bằng volume.
+# Chỉ ghi phần khác mặc định (configs.Default); xem configs/config.yml để biết đủ các key.
+
+timezone: Asia/Ho_Chi_Minh
+
+api:
+  addr: ":8080"
+  swagger: true
+
+# Dev: chạy dày hơn để thấy kết quả ngay.
+dump:
+  schedule: "@every 1m"
+  timeout: 30m
+
+lookup:
+  schedule: "@every 5s"
+  timeout: 5m
+  retry_backoff: 10s
+  wait_backoff: 30s
+
+webhook:
+  backoff: 5s
+
+# Bảng IBFT2_TRANSACTION_LOG dev do scripts/dev/oracle-init tạo và sinh dữ liệu vài ngày gần đây.
+namespaces:
+  - name: ms-pp-ibft2
+    description: Giao dịch IBFT2 (dev)
+    prefix: ibft2
+    table: IBFT2_TRANSACTION_LOG
+    key_column: TRANSACTION_REFERENCE_NUMBER
+    date_column: CREATED_AT
+    start_date: "2026-11-01"
+    query_limit_per_month: 100000
+
+# Dev: bảng nguồn nằm cùng Oracle với ColdBoy.
+source:
+  oracle:
+    username: coldboy
+    password: ${COLDBOY_ORACLE_PASSWORD}
+    connect_string: oracle:1521/FREEPDB1
+
+archive:
+  root: /var/lib/coldboy/data/nas # volume coldboy-nas (giả lập NAS)
+  work_dir: /var/lib/coldboy/data/work # volume coldboy-work (ổ cục bộ)
+
+database:
+  driver: oracle
+  oracle:
+    username: coldboy
+    password: ${COLDBOY_ORACLE_PASSWORD}
+    connect_string: oracle:1521/FREEPDB1
+    pool:
+      min_sessions: 1
+      max_sessions: 5
