@@ -21,7 +21,6 @@ import (
 	"log/slog"
 	"os"
 	"time"
-	_ "time/tzdata" // nhúng múi giờ, không phụ thuộc tzdata của image
 
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"

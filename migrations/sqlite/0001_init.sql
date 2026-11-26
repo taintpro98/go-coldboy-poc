@@ -5,9 +5,10 @@
 --   - Thời điểm lưu TEXT ISO 8601 UTC, ví dụ '2025-05-01T08:30:00.123Z'.
 --   - SNAPSHOT là TEXT + json_valid thay cho CLOB IS JSON.
 --   - FOREIGN KEY chỉ có hiệu lực khi kết nối bật PRAGMA foreign_keys = ON (pkg/sqlite đặt khi mở).
--- Bảng theo dõi phiên bản migration do runner tự tạo, không nằm ở đây.
+-- Bảng lịch sử migration (COLD_SCHEMA_MIGRATIONS) do sql-migrate tự tạo, không nằm ở đây.
 
 -- ① Namespace: phạm vi dữ liệu + hạn mức tra cứu.
+-- +migrate Up
 CREATE TABLE COLD_NAMESPACE (
   NAMESPACE              TEXT     NOT NULL,
   DESCRIPTION            TEXT,
@@ -74,3 +75,9 @@ CREATE TABLE COLD_WEBHOOK (
   CONSTRAINT COLD_WEBHOOK_URL_UK UNIQUE (NAMESPACE, URL),
   CONSTRAINT COLD_WEBHOOK_ACTIVE_CK CHECK (ACTIVE IN ('Y', 'N'))
 ) STRICT;
+
+-- +migrate Down
+DROP TABLE COLD_WEBHOOK;
+DROP TABLE COLD_ARCHIVE_REQUEST;
+DROP TABLE COLD_ARCHIVE;
+DROP TABLE COLD_NAMESPACE;

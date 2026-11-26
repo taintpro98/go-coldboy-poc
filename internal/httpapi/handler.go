@@ -53,8 +53,8 @@ func (h *Handler) fail(c *gin.Context, err error) {
 	case errors.Is(err, storage.ErrQuotaExceeded):
 		c.JSON(http.StatusTooManyRequests, ErrorResponse{Code: "QUOTA_EXCEEDED", Message: err.Error()})
 	default:
-		h.log.ErrorContext(c.Request.Context(), "lỗi xử lý request", "path", c.FullPath(), "err", err)
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Code: "INTERNAL", Message: "lỗi hệ thống"})
+		h.log.ErrorContext(c.Request.Context(), "request failed", "path", c.FullPath(), "err", err)
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Code: "INTERNAL", Message: "internal error"})
 	}
 }
 
@@ -103,7 +103,7 @@ func (h *Handler) Health(c *gin.Context) {
 		}
 	}
 	if info, err := os.Stat(h.nasRoot); err != nil || !info.IsDir() {
-		checks["nas"] = "thư mục archive.root không truy cập được"
+		checks["nas"] = "archive.root directory is not accessible"
 		status, code = "degraded", http.StatusServiceUnavailable
 	}
 	c.JSON(code, HealthResponse{Status: status, Checks: checks})

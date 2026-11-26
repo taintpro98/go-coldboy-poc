@@ -26,10 +26,10 @@ func TestLoadSampleFile(t *testing.T) {
 		t.Errorf("database: %+v", c.Database)
 	}
 	if c.Dump.Spec != "0 1 * * *" || c.Dump.Timeout != 6*time.Hour || c.Lookup.Timeout != 5*time.Minute {
-		t.Errorf("lịch: dump %+v lookup %+v", c.Dump, c.Lookup)
+		t.Errorf("schedules: dump %+v lookup %+v", c.Dump, c.Lookup)
 	}
 	if c.Dump.Location == nil || c.Dump.Location.String() != "Asia/Ho_Chi_Minh" || c.Lookup.Location != c.Dump.Location {
-		t.Errorf("timezone chưa gán vào lịch")
+		t.Errorf("timezone not applied to schedules")
 	}
 	if c.Archive.Root == "" || c.Archive.RocksDB.ZstdDictBytes != 64<<10 || c.Archive.RocksDB.BlockSize != 64<<10 {
 		t.Errorf("archive: %+v", c.Archive)
@@ -42,7 +42,7 @@ func TestLoadSampleFile(t *testing.T) {
 	if c.Lookup.MaxRetries != 5 || c.Webhook.MaxAttempts != 10 || c.Source.FetchSize != 1000 {
 		t.Errorf("lookup/webhook/source: %+v %+v %+v", c.Lookup, c.Webhook, c.Source)
 	}
-	if c.Database.Oracle.Pool.MaxSessions != 10 || c.Database.Oracle.Pool.WaitTimeout != 5*time.Second {
+	if c.Database.Oracle.Pool.MaxOpenConns != 10 || c.Database.Oracle.Pool.MaxIdleTime != 5*time.Minute {
 		t.Errorf("oracle pool: %+v", c.Database.Oracle.Pool)
 	}
 }
@@ -58,14 +58,14 @@ func TestEmptyFileUsesDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !c.API.Enabled || c.API.Addr != ":8080" || c.Lookup.Spec != "@every 10s" || c.Database.SQLite.Synchronous != "FULL" {
-		t.Errorf("chưa dùng mặc định: %+v", c)
+		t.Errorf("defaults not applied: %+v", c)
 	}
 }
 
 func TestUnknownKeyIsError(t *testing.T) {
 	_, err := Parse([]byte("database: {driver: sqlite, sqlite: {path: x.db}}\napi: {adr: ':1'}"))
 	if err == nil || !strings.Contains(err.Error(), "adr") {
-		t.Fatalf("key gõ sai phải lỗi, err=%v", err)
+		t.Fatalf("misspelled key must fail, err=%v", err)
 	}
 }
 
@@ -79,7 +79,7 @@ database:
 		t.Fatal(err)
 	}
 	if c.Database.Oracle.Password != "tu-env" || string(c.Database.OracleConfig().Password) != "tu-env" {
-		t.Errorf("password từ env: %q", c.Database.Oracle.Password)
+		t.Errorf("password from env: %q", c.Database.Oracle.Password)
 	}
 
 	file := filepath.Join(t.TempDir(), "pw")
@@ -94,7 +94,7 @@ database:
 		t.Fatal(err)
 	}
 	if c.Database.Oracle.Password != "tu-file" {
-		t.Errorf("password từ file: %q", c.Database.Oracle.Password)
+		t.Errorf("password from file: %q", c.Database.Oracle.Password)
 	}
 
 	_, err = Parse([]byte(`
@@ -102,7 +102,7 @@ database:
   driver: oracle
   oracle: {username: u, password: p, password_file: "` + file + `", connect_string: "db:1521/svc"}`))
 	if err == nil || !strings.Contains(err.Error(), "password_file") {
-		t.Fatalf("đặt cả hai phải lỗi, err=%v", err)
+		t.Fatalf("setting both must fail, err=%v", err)
 	}
 }
 
@@ -114,7 +114,7 @@ lookup: {enabled: false}
 database: {driver: mysql}`))
 	for _, want := range []string{"dump.schedule", "dump.timeout", "database.driver", "archive.root"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("thiếu lỗi %s: %v", want, err)
+			t.Errorf("missing error %s: %v", want, err)
 		}
 	}
 }
@@ -135,9 +135,9 @@ namespaces:
   - {name: ns, prefix: p, table: S.T, key_column: K, date_column: D, start_date: "2025-01-01"}
   - {name: ns, prefix: p, table: S.T, key_column: K, date_column: D, start_date: "2025-01-01"}
 `))
-	for _, want := range []string{"name không hợp lệ", "prefix không hợp lệ", "table", "start_date", "min_age_days", "name trùng"} {
+	for _, want := range []string{"invalid name", "invalid prefix", "table", "start_date", "min_age_days", "duplicate name"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("thiếu lỗi %q: %v", want, err)
+			t.Errorf("missing error %q: %v", want, err)
 		}
 	}
 }

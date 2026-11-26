@@ -17,12 +17,12 @@ import (
 
 	"coldboy/configs"
 	"coldboy/internal/archive"
+	"coldboy/internal/database"
 	"coldboy/internal/dump"
 	"coldboy/internal/lookup"
 	"coldboy/internal/source"
 	"coldboy/internal/storage"
 	storagesqlite "coldboy/internal/storage/sqlite"
-	"coldboy/migrations"
 	pkgsqlite "coldboy/pkg/sqlite"
 )
 
@@ -70,7 +70,7 @@ func setup(t *testing.T, src dump.RowSource) env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	if _, err := (migrations.Runner{DB: db, Dialect: migrations.SQLite, Log: slog.New(slog.DiscardHandler)}).Up(ctx); err != nil {
+	if _, err := (database.Migrator{DB: db, Driver: "sqlite", Dir: "../../migrations"}).Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	store := storagesqlite.New(db)
@@ -159,7 +159,7 @@ func TestDumpLookupWebhookFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.store.GetArchive(ctx, "ns", time.Date(2025, 5, 2, 0, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatalf("ngày rỗng phải có catalog: %v", err)
+		t.Fatalf("empty day must be in catalog: %v", err)
 	}
 	// Chạy lại không dump lại ngày đã có.
 	if err := e.dump.Run(ctx); err != nil {
@@ -183,21 +183,21 @@ func TestDumpLookupWebhookFlow(t *testing.T) {
 	}
 	// Hạn mức 3: thêm 1 key mới là vượt.
 	if _, err := e.svc.Submit(ctx, "ns", "2025-05-01", []string{"Y"}); !errors.Is(err, storage.ErrQuotaExceeded) {
-		t.Fatalf("muốn ErrQuotaExceeded, err=%v", err)
+		t.Fatalf("want ErrQuotaExceeded, err=%v", err)
 	}
 	// Ngày ngoài phạm vi, ngày sai định dạng, namespace lạ.
 	for _, c := range []struct{ ns, date string }{{"ns", "2024-12-31"}, {"ns", "2099-01-01"}, {"ns", "01/05/2025"}} {
 		if _, err := e.svc.Submit(ctx, c.ns, c.date, []string{"A1"}); !errors.Is(err, lookup.ErrInvalid) {
-			t.Errorf("date %s: muốn ErrInvalid, err=%v", c.date, err)
+			t.Errorf("date %s: want ErrInvalid, err=%v", c.date, err)
 		}
 	}
 	for _, u := range []string{"ftp://x/y", "khong-phai-url", "http://"} {
 		if _, err := e.svc.RegisterWebhook(ctx, "ns", u, true); !errors.Is(err, lookup.ErrInvalid) {
-			t.Errorf("url %q: muốn ErrInvalid, err=%v", u, err)
+			t.Errorf("url %q: want ErrInvalid, err=%v", u, err)
 		}
 	}
 	if _, err := e.svc.Submit(ctx, "khac", "2025-05-01", []string{"A1"}); !errors.Is(err, storage.ErrNotFound) {
-		t.Errorf("namespace lạ: err=%v", err)
+		t.Errorf("unknown namespace: err=%v", err)
 	}
 
 	// Worker: chốt cả 3, gửi webhook (lần đầu lỗi 500), lượt sau gửi lại thành công.
@@ -212,7 +212,7 @@ func TestDumpLookupWebhookFlow(t *testing.T) {
 	hooks.mu.Unlock()
 	sort.Slice(got, func(i, j int) bool { return got[i].Reference < got[j].Reference })
 	if len(got) != 3 {
-		t.Fatalf("muốn 3 callback, có %d: %+v", len(got), got)
+		t.Fatalf("want 3 callbacks, got %d: %+v", len(got), got)
 	}
 	var a2 []map[string]any
 	json.Unmarshal(got[1].Snapshot, &a2)
@@ -224,7 +224,7 @@ func TestDumpLookupWebhookFlow(t *testing.T) {
 	// Tra lại sau khi có kết quả: trả ngay async=false, không tạo yêu cầu mới (không tính hạn mức).
 	again, err := e.svc.Submit(ctx, "ns", "2025-05-01T10:00:00+07:00", []string{"A1"})
 	if err != nil || again[0].Async || again[0].RequestID != res[0].RequestID || !jsonHas(again[0].Snapshot, "AMOUNT") {
-		t.Fatalf("tra lại: %+v %v", again, err)
+		t.Fatalf("lookup again: %+v %v", again, err)
 	}
 	r, err := e.svc.Get(ctx, res[2].RequestID)
 	if err != nil || r.Status != storage.StatusFailed || r.Error != lookup.ErrCodeNotFound {
@@ -246,7 +246,7 @@ func TestWorkerWaitAndRetry(t *testing.T) {
 	}
 	r, _ := e.svc.Get(ctx, id)
 	if r.Status != storage.StatusPending || r.RetryCount != 0 || r.Error != lookup.ErrCodeArchiveWait {
-		t.Fatalf("chưa dump: %+v", r)
+		t.Fatalf("not dumped yet: %+v", r)
 	}
 
 	// Catalog trỏ tới thư mục không tồn tại: lỗi đọc, thử lại max_retries (2) lần rồi FAILED.
@@ -260,7 +260,7 @@ func TestWorkerWaitAndRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 		r, _ = e.svc.Get(ctx, id)
-		t.Logf("lượt %d: %s retry=%d %s", i, r.Status, r.RetryCount, r.Error)
+		t.Logf("run %d: %s retry=%d %s", i, r.Status, r.RetryCount, r.Error)
 	}
 	if r.Status != storage.StatusFailed || r.RetryCount != 1 || len(r.Error) < len(lookup.ErrCodeArchive) ||
 		r.Error[:len(lookup.ErrCodeArchive)] != lookup.ErrCodeArchive {

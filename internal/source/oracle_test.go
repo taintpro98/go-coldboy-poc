@@ -17,7 +17,7 @@ import (
 func TestStreamOracle(t *testing.T) {
 	connect := os.Getenv("COLDBOY_TEST_ORACLE")
 	if connect == "" {
-		t.Skip("đặt COLDBOY_TEST_ORACLE để chạy trên Oracle thật")
+		t.Skip("set COLDBOY_TEST_ORACLE to run against a real Oracle")
 	}
 	cfg := oracle.DefaultConfig()
 	cfg.ConnectString, cfg.Username, cfg.Password = connect, "coldboy", "coldboy"
@@ -34,7 +34,7 @@ func TestStreamOracle(t *testing.T) {
 		keys = append(keys, string(k))
 		if first == nil {
 			if err := json.Unmarshal(rec, &first); err != nil {
-				t.Fatalf("record không phải JSON: %v\n%s", err, rec)
+				t.Fatalf("record is not JSON: %v\n%s", err, rec)
 			}
 		}
 		return nil
@@ -42,19 +42,19 @@ func TestStreamOracle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%s: %d dòng, %d key NULL; bản ghi đầu: %v", day.Format(time.DateOnly), st.Rows, st.SkippedNullKey, first)
+	t.Logf("%s: %d rows, %d NULL keys; first record: %v", day.Format(time.DateOnly), st.Rows, st.SkippedNullKey, first)
 	if st.Rows != 498 || st.SkippedNullKey != 2 {
 		t.Fatalf("stats: %+v", st)
 	}
 	for i, k := range keys {
 		if k == "" || (i > 0 && k < keys[i-1]) {
-			t.Fatalf("key %d %q rỗng hoặc sai thứ tự", i, k)
+			t.Fatalf("key %d %q empty or out of order", i, k)
 		}
 	}
 	if len(first) < 80 || first["TRANSACTION_REFERENCE_NUMBER"] != keys[0] {
-		t.Fatalf("bản ghi đầu thiếu cột hoặc key lệch: %d cột", len(first))
+		t.Fatalf("first record missing columns or key mismatch: %d columns", len(first))
 	}
 	if _, ok := first["SETTLEMENT_AMOUNT"].(float64); !ok {
-		t.Errorf("NUMBER phải là số JSON: %T", first["SETTLEMENT_AMOUNT"])
+		t.Errorf("NUMBER must be a JSON number: %T", first["SETTLEMENT_AMOUNT"])
 	}
 }

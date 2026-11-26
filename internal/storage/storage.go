@@ -16,9 +16,9 @@ import (
 
 var (
 	// ErrNotFound: không có bản ghi (namespace, archive, yêu cầu...).
-	ErrNotFound = errors.New("không tìm thấy")
+	ErrNotFound = errors.New("not found")
 	// ErrQuotaExceeded: tra vượt hạn mức tháng của namespace.
-	ErrQuotaExceeded = errors.New("vượt hạn mức tra cứu trong tháng")
+	ErrQuotaExceeded = errors.New("monthly lookup quota exceeded")
 )
 
 // Trạng thái yêu cầu tra cứu.

@@ -42,7 +42,7 @@ func BuildManifest(dir string) (Manifest, error) {
 			continue
 		}
 		if !e.Type().IsRegular() {
-			return nil, fmt.Errorf("archive: %s: %s không phải file thường", dir, name)
+			return nil, fmt.Errorf("archive: %s: %s is not a regular file", dir, name)
 		}
 		sum, size, err := hashFile(filepath.Join(dir, name))
 		if err != nil {
@@ -63,7 +63,7 @@ func hashFile(path string) (string, int64, error) {
 	h := sha256.New()
 	n, err := io.Copy(h, f)
 	if err != nil {
-		return "", 0, fmt.Errorf("archive: đọc %s: %w", path, err)
+		return "", 0, fmt.Errorf("archive: read %s: %w", path, err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
@@ -111,10 +111,10 @@ func ParseManifest(s string) (Manifest, error) {
 		}
 		sum, name, ok := strings.Cut(line, "  ")
 		if !ok || len(sum) != sha256.Size*2 || name == "" || strings.ContainsAny(name, "/\\") {
-			return nil, fmt.Errorf("archive: dòng manifest sai định dạng: %q", line)
+			return nil, fmt.Errorf("archive: malformed manifest line: %q", line)
 		}
 		if _, err := hex.DecodeString(sum); err != nil {
-			return nil, fmt.Errorf("archive: dòng manifest sai định dạng: %q", line)
+			return nil, fmt.Errorf("archive: malformed manifest line: %q", line)
 		}
 		m = append(m, Entry{Name: name, Sum: sum})
 	}
@@ -145,14 +145,14 @@ func Verify(dir string, want Manifest) error {
 		sum, ok := have[e.Name]
 		switch {
 		case !ok:
-			return fmt.Errorf("archive: %s: thiếu file %s", dir, e.Name)
+			return fmt.Errorf("archive: %s: missing file %s", dir, e.Name)
 		case sum != e.Sum:
-			return fmt.Errorf("archive: %s: sha256 của %s lệch (archive hỏng)", dir, e.Name)
+			return fmt.Errorf("archive: %s: sha256 mismatch for %s (archive corrupted)", dir, e.Name)
 		}
 		delete(have, e.Name)
 	}
 	for name := range have {
-		return fmt.Errorf("archive: %s: file lạ %s không có trong manifest", dir, name)
+		return fmt.Errorf("archive: %s: unexpected file %s not in manifest", dir, name)
 	}
 	return nil
 }

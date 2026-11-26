@@ -1,19 +1,19 @@
-// Package oracle cấu hình và mở kết nối Oracle qua godror.
-//
-// godror bọc ODPI-C, thư viện C chính chủ của Oracle: lúc chạy cần Oracle Instant Client (LibDir trên macOS;
-// trên Linux cài vào đường dẫn ldconfig). Lúc build chỉ cần cgo, không cần Instant Client.
-// Kết nối dùng session pool của driver (không phải standalone), database/sql chỉ giới hạn số kết nối mở.
+// Package oracle cấu hình và mở kết nối Oracle qua go-ora (github.com/sijms/go-ora): driver Go thuần, không cần
+// Oracle Instant Client hay cgo. Pool kết nối là pool của database/sql.
 package oracle
 
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
-	"github.com/godror/godror"
+	goora "github.com/sijms/go-ora/v2"
 )
 
 // Secret giữ mật khẩu; in ra hay ghi log đều thành "***".
@@ -28,36 +28,28 @@ func (s Secret) MarshalText() ([]byte, error) { return []byte(s.String()), nil }
 type Config struct {
 	Username string
 	Password Secret
-	// ConnectString: EZConnect "host:port/service", "tcps://host:port/service" (TLS),
-	// alias trong tnsnames.ora, hoặc chuỗi DESCRIPTION đầy đủ.
+	// ConnectString: EZConnect "host:port/service" hoặc chuỗi (DESCRIPTION=...) đầy đủ.
 	ConnectString string
-	// ConfigDir: thư mục chứa tnsnames.ora / sqlnet.ora / wallet (TCPS, mã hoá đường truyền).
-	// Trống thì ODPI-C tự tìm theo TNS_ADMIN.
-	ConfigDir string
-	// LibDir: thư mục Oracle Instant Client. Trống thì tìm theo đường dẫn thư viện của hệ điều hành.
-	LibDir string
+	// Options: tham số kết nối của go-ora, ví dụ SSL=true, "SSL VERIFY"=true, WALLET=/path (TLS, mã hoá đường
+	// truyền), TIMEOUT, PREFETCH_ROWS (số dòng mỗi lô fetch).
+	Options map[string]string
 
-	PoolMinSessions    int
-	PoolMaxSessions    int
-	PoolIncrement      int
-	PoolWaitTimeout    time.Duration // chờ lấy session khi pool đầy
-	PoolMaxLifetime    time.Duration // session sống quá lâu thì đóng và mở lại
-	PoolSessionTimeout time.Duration // session rảnh quá lâu thì đóng
-	StmtCacheSize      int           // 0 = mặc định của driver, -1 = tắt
+	MaxOpenConns    int           // số kết nối mở tối đa
+	MaxIdleConns    int           // số kết nối rảnh giữ lại
+	ConnMaxLifetime time.Duration // kết nối sống quá lâu thì đóng và mở lại
+	ConnMaxIdleTime time.Duration // kết nối rảnh quá lâu thì đóng
 
-	// SessionInit chạy một lần trên mỗi session mới, ví dụ "ALTER SESSION SET NLS_SORT = BINARY".
+	// SessionInit chạy trên mỗi kết nối mới, ví dụ "ALTER SESSION SET NLS_SORT = BINARY".
 	SessionInit []string
 }
 
 // DefaultConfig trả cấu hình pool mặc định; Username, Password, ConnectString phải tự điền.
 func DefaultConfig() Config {
 	return Config{
-		PoolMinSessions:    1,
-		PoolMaxSessions:    10,
-		PoolIncrement:      1,
-		PoolWaitTimeout:    5 * time.Second,
-		PoolMaxLifetime:    time.Hour,
-		PoolSessionTimeout: 5 * time.Minute,
+		MaxOpenConns:    10,
+		MaxIdleConns:    2,
+		ConnMaxLifetime: time.Hour,
+		ConnMaxIdleTime: 5 * time.Minute,
 	}
 }
 
@@ -65,25 +57,22 @@ func DefaultConfig() Config {
 func (c Config) Validate() error {
 	var errs []error
 	if c.Username == "" {
-		errs = append(errs, errors.New("oracle: thiếu Username"))
+		errs = append(errs, errors.New("oracle: Username is required"))
 	}
 	if c.Password == "" {
-		errs = append(errs, errors.New("oracle: thiếu Password"))
+		errs = append(errs, errors.New("oracle: Password is required"))
 	}
 	if c.ConnectString == "" {
-		errs = append(errs, errors.New("oracle: thiếu ConnectString"))
+		errs = append(errs, errors.New("oracle: ConnectString is required"))
 	}
-	if c.PoolMaxSessions < 1 {
-		errs = append(errs, fmt.Errorf("oracle: PoolMaxSessions phải >= 1, đang là %d", c.PoolMaxSessions))
+	if c.MaxOpenConns < 1 {
+		errs = append(errs, fmt.Errorf("oracle: MaxOpenConns must be >= 1, got %d", c.MaxOpenConns))
 	}
-	if c.PoolMinSessions < 0 || c.PoolMinSessions > c.PoolMaxSessions {
-		errs = append(errs, fmt.Errorf("oracle: PoolMinSessions phải trong [0, PoolMaxSessions], đang là %d", c.PoolMinSessions))
+	if c.MaxIdleConns < 0 || c.MaxIdleConns > c.MaxOpenConns {
+		errs = append(errs, fmt.Errorf("oracle: MaxIdleConns must be in [0, MaxOpenConns], got %d", c.MaxIdleConns))
 	}
-	if c.PoolIncrement < 1 {
-		errs = append(errs, fmt.Errorf("oracle: PoolIncrement phải >= 1, đang là %d", c.PoolIncrement))
-	}
-	if c.PoolWaitTimeout < 0 || c.PoolMaxLifetime < 0 || c.PoolSessionTimeout < 0 {
-		errs = append(errs, errors.New("oracle: các timeout của pool không được âm"))
+	if c.ConnMaxLifetime < 0 || c.ConnMaxIdleTime < 0 {
+		errs = append(errs, errors.New("oracle: pool durations must not be negative"))
 	}
 	return errors.Join(errs...)
 }
@@ -93,43 +82,91 @@ func (c Config) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("username", c.Username),
 		slog.String("connect_string", c.ConnectString),
-		slog.String("config_dir", c.ConfigDir),
-		slog.Int("pool_min", c.PoolMinSessions),
-		slog.Int("pool_max", c.PoolMaxSessions),
+		slog.Int("max_open_conns", c.MaxOpenConns),
+		slog.Int("max_idle_conns", c.MaxIdleConns),
 	)
 }
 
 // Open mở pool và ping thử trong thời hạn của ctx. Lỗi thì không để lại pool mở.
-//
-// Giờ đọc ra theo UTC, không chuyển múi: giá trị DATE/TIMESTAMP giữ đúng như ghi trong bảng.
 func Open(ctx context.Context, c Config) (*sql.DB, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	var p godror.ConnectionParams
-	p.Username = c.Username
-	p.Password = godror.NewPassword(string(c.Password))
-	p.ConnectString = c.ConnectString
-	p.ConfigDir = c.ConfigDir
-	p.LibDir = c.LibDir
-	p.Timezone, p.NoTZCheck = time.UTC, true
-	p.StmtCacheSize = c.StmtCacheSize
-	p.OnInitStmts = c.SessionInit
-	p.InitOnNewConn = true
-	p.StandaloneConnection = sql.NullBool{Bool: false, Valid: true}
-	p.MinSessions = c.PoolMinSessions
-	p.MaxSessions = c.PoolMaxSessions
-	p.SessionIncrement = c.PoolIncrement
-	p.WaitTimeout = c.PoolWaitTimeout
-	p.MaxLifeTime = c.PoolMaxLifetime
-	p.SessionTimeout = c.PoolSessionTimeout
-
-	db := sql.OpenDB(godror.NewConnector(p))
-	// database/sql không mở quá số session của pool driver: request thừa chờ ở phía Go, có ctx huỷ được.
-	db.SetMaxOpenConns(c.PoolMaxSessions)
+	// LOB FETCH=POST: đọc trọn CLOB/BLOB sau khi fetch. Mặc định của go-ora (INLINE) cắt LOB ở 32.768 byte, làm
+	// hỏng SNAPSHOT lớn (nhiều bản ghi trùng key). Cấu hình vẫn ghi đè được.
+	opts := map[string]string{"LOB FETCH": "POST"}
+	for k, v := range c.Options {
+		opts[k] = v
+	}
+	url, err := buildURL(c, opts)
+	if err != nil {
+		return nil, err
+	}
+	db := sql.OpenDB(initConnector{Connector: goora.NewConnector(url), init: c.SessionInit})
+	db.SetMaxOpenConns(c.MaxOpenConns)
+	db.SetMaxIdleConns(c.MaxIdleConns)
+	db.SetConnMaxLifetime(c.ConnMaxLifetime)
+	db.SetConnMaxIdleTime(c.ConnMaxIdleTime)
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("oracle: kết nối %s@%s: %w", c.Username, c.ConnectString, err)
+		return nil, fmt.Errorf("oracle: connect %s@%s: %w", c.Username, c.ConnectString, err)
 	}
 	return db, nil
+}
+
+// buildURL dựng URL go-ora: chuỗi (DESCRIPTION=...) qua BuildJDBC; EZConnect "[//]host[:port]/service" tự tách
+// (BuildJDBC của go-ora không nhận EZConnect).
+func buildURL(c Config, opts map[string]string) (string, error) {
+	cs := strings.TrimSpace(c.ConnectString)
+	if strings.HasPrefix(cs, "(") {
+		return goora.BuildJDBC(c.Username, string(c.Password), cs, opts), nil
+	}
+	cs = strings.TrimPrefix(cs, "//")
+	hostPort, service, ok := strings.Cut(cs, "/")
+	if !ok || hostPort == "" || service == "" {
+		return "", fmt.Errorf("oracle: ConnectString %q must be host[:port]/service or (DESCRIPTION=...)", c.ConnectString)
+	}
+	host, port := hostPort, 1521
+	if h, p, found := strings.Cut(hostPort, ":"); found {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 {
+			return "", fmt.Errorf("oracle: invalid port in ConnectString %q", c.ConnectString)
+		}
+		host, port = h, n
+	}
+	return goora.BuildUrl(host, port, service, c.Username, string(c.Password), opts), nil
+}
+
+// initConnector chạy SessionInit trên mỗi kết nối mới mà pool mở (go-ora không có hook khởi tạo session).
+type initConnector struct {
+	driver.Connector
+	init []string
+}
+
+func (c initConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil || len(c.init) == 0 {
+		return conn, err
+	}
+	for _, q := range c.init {
+		if err := execOn(ctx, conn, q); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("oracle: session init %q: %w", q, err)
+		}
+	}
+	return conn, nil
+}
+
+func execOn(ctx context.Context, conn driver.Conn, query string) error {
+	if ex, ok := conn.(driver.ExecerContext); ok {
+		_, err := ex.ExecContext(ctx, query, nil)
+		return err
+	}
+	stmt, err := conn.Prepare(query)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	_, err = stmt.Exec(nil) //nolint:staticcheck // driver.Stmt cũ, chỉ dùng khi driver không có ExecerContext
+	return err
 }

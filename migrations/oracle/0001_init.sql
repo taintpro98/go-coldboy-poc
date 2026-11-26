@@ -1,8 +1,9 @@
 -- ColdBoy: schema khởi tạo cho Oracle (12.2+).
--- Mỗi câu lệnh kết thúc bằng ';', không có khối PL/SQL, để migration runner tách và chạy từng câu.
--- Bảng theo dõi phiên bản migration do runner tự tạo, không nằm ở đây.
+-- Định dạng sql-migrate: phần -- +migrate Up / Down, mỗi câu kết thúc bằng ';', không có khối PL/SQL.
+-- Bảng lịch sử migration (COLD_SCHEMA_MIGRATIONS) do sql-migrate tự tạo, không nằm ở đây.
 
 -- ① Namespace: phạm vi dữ liệu + hạn mức tra cứu.
+-- +migrate Up
 CREATE TABLE COLD_NAMESPACE (
   NAMESPACE              VARCHAR2(64)   NOT NULL,
   DESCRIPTION            VARCHAR2(500),
@@ -69,3 +70,9 @@ CREATE TABLE COLD_WEBHOOK (
   CONSTRAINT COLD_WEBHOOK_URL_UK UNIQUE (NAMESPACE, URL),
   CONSTRAINT COLD_WEBHOOK_ACTIVE_CK CHECK (ACTIVE IN ('Y', 'N'))
 );
+
+-- +migrate Down
+DROP TABLE COLD_WEBHOOK;
+DROP TABLE COLD_ARCHIVE_REQUEST;
+DROP TABLE COLD_ARCHIVE;
+DROP TABLE COLD_NAMESPACE;

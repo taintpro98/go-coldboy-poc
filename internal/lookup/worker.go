@@ -53,7 +53,7 @@ func (w *Worker) Run(ctx context.Context) error {
 func (w *Worker) processRequests(ctx context.Context) error {
 	reqs, err := w.store.DuePending(ctx, w.now(), w.cfg.Lookup.BatchSize)
 	if err != nil {
-		return fmt.Errorf("lấy yêu cầu PENDING: %w", err)
+		return fmt.Errorf("fetch PENDING requests: %w", err)
 	}
 	var errs []error
 	// DuePending đã sắp theo (namespace, ngày): mỗi nhóm liên tiếp là một archive, mở một lần, MultiGet một lần.
@@ -92,7 +92,7 @@ func (w *Worker) processGroup(ctx context.Context, group []storage.Request) erro
 
 	values, err := w.read(arc.Path, group)
 	if err != nil {
-		w.log.WarnContext(ctx, "đọc archive lỗi", "namespace", ns, "day", day.Format(time.DateOnly), "path", arc.Path, "err", err)
+		w.log.WarnContext(ctx, "archive read failed", "namespace", ns, "day", day.Format(time.DateOnly), "path", arc.Path, "err", err)
 		return w.retryGroup(ctx, group, err, now)
 	}
 	var errs []error
@@ -105,7 +105,7 @@ func (w *Worker) processGroup(ctx context.Context, group []storage.Request) erro
 		errs = append(errs, w.store.CompleteRequest(ctx, r.ID, storage.StatusValidated, values[i], "", now))
 		validated++
 	}
-	w.log.InfoContext(ctx, "đã tra archive", "namespace", ns, "day", day.Format(time.DateOnly),
+	w.log.InfoContext(ctx, "archive looked up", "namespace", ns, "day", day.Format(time.DateOnly),
 		"keys", len(group), "found", validated)
 	return errors.Join(errs...)
 }
@@ -177,7 +177,7 @@ func CallbackOf(r storage.Request) Callback {
 func (w *Worker) deliverWebhooks(ctx context.Context) error {
 	ds, err := w.store.DueDeliveries(ctx, w.now(), w.cfg.Webhook.BatchSize)
 	if err != nil {
-		return fmt.Errorf("lấy lượt gửi webhook: %w", err)
+		return fmt.Errorf("fetch webhook deliveries: %w", err)
 	}
 	var mu sync.Mutex
 	var errs []error
@@ -211,11 +211,13 @@ func (w *Worker) deliver(ctx context.Context, d storage.Delivery) error {
 	case sendErr == nil:
 		return w.store.UpdateDelivery(ctx, d.RequestID, d.WebhookID, storage.DeliverySent, attempts, now, "", now)
 	case attempts >= w.cfg.Webhook.MaxAttempts:
-		w.log.WarnContext(ctx, "gửi webhook thất bại, ngừng thử", "url", d.URL, "request_id", d.RequestID,
+		w.log.WarnContext(ctx, "webhook delivery failed, giving up", "url", d.URL, "request_id", d.RequestID,
 			"attempts", attempts, "err", sendErr)
 		return w.store.UpdateDelivery(ctx, d.RequestID, d.WebhookID, storage.DeliveryFailed, attempts, now, sendErr.Error(), now)
 	default:
 		next := now.Add(backoff(w.cfg.Webhook.Backoff, d.Attempts))
+		w.log.WarnContext(ctx, "webhook delivery failed, will retry", "url", d.URL, "request_id", d.RequestID,
+			"attempt", attempts, "max_attempts", w.cfg.Webhook.MaxAttempts, "next_attempt", next.UTC().Format(time.RFC3339), "err", sendErr)
 		return w.store.UpdateDelivery(ctx, d.RequestID, d.WebhookID, storage.DeliveryPending, attempts, next, sendErr.Error(), now)
 	}
 }
@@ -240,7 +242,7 @@ func (w *Worker) post(ctx context.Context, d storage.Delivery) error {
 	defer resp.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBodySize))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("webhook trả HTTP %d", resp.StatusCode)
+		return fmt.Errorf("webhook returned HTTP %d", resp.StatusCode)
 	}
 	return nil
 }

@@ -1,13 +1,12 @@
-// Package oracle là biến thể Oracle của storage.Store. Kết nối mở bởi pkg/oracle (godror).
+// Package oracle là biến thể Oracle của storage.Store. Kết nối mở bởi pkg/oracle (go-ora).
 package oracle
 
 import (
 	"database/sql"
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/godror/godror"
+	goora "github.com/sijms/go-ora/v2"
 
 	"coldboy/internal/storage"
 )
@@ -25,8 +24,8 @@ var Dialect = storage.Dialect{
 	},
 	ForUpdate: " FOR UPDATE",
 	Limit:     func(n int) string { return fmt.Sprintf(" FETCH FIRST %d ROWS ONLY", n) },
-	// Bind chuỗi dài hơn giới hạn VARCHAR2 vào CLOB phải qua LOB.
-	Clob: func(s string) any { return godror.Lob{Reader: strings.NewReader(s), IsClob: true} },
+	// Bind chuỗi dài hơn giới hạn VARCHAR2 vào CLOB phải qua kiểu CLOB của driver.
+	Clob: func(s string) any { return goora.Clob{String: s, Valid: true} },
 }
 
 // New tạo Store trên Oracle.

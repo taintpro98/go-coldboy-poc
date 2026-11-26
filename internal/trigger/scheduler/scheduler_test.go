@@ -46,10 +46,10 @@ func TestRunsOnScheduleWithoutOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	if runs.Load() < 2 {
-		t.Fatalf("job phải chạy ít nhất 2 lần, chạy %d", runs.Load())
+		t.Fatalf("job must run at least twice, ran %d", runs.Load())
 	}
 	if overlap.Load() != 0 {
-		t.Fatal("hai lượt chạy chồng nhau")
+		t.Fatal("two runs overlapped")
 	}
 }
 
@@ -70,7 +70,7 @@ func TestStopCancelsRunningJob(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):
-		t.Fatal("job không chạy")
+		t.Fatal("job did not run")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -80,12 +80,12 @@ func TestStopCancelsRunningJob(t *testing.T) {
 	select {
 	case <-cancelled:
 	default:
-		t.Fatal("Stop phải huỷ ctx của lượt đang chạy và chờ nó thoát")
+		t.Fatal("Stop must cancel the running job ctx and wait for it")
 	}
 }
 
 func TestInvalidSchedule(t *testing.T) {
-	if _, err := New("test", cfg("không phải cron"), jobFunc(nil), slog.New(slog.DiscardHandler), slog.LevelInfo); err == nil {
-		t.Fatal("lịch sai phải lỗi lúc tạo")
+	if _, err := New("test", cfg("not a cron spec"), jobFunc(nil), slog.New(slog.DiscardHandler), slog.LevelInfo); err == nil {
+		t.Fatal("invalid schedule must fail on create")
 	}
 }

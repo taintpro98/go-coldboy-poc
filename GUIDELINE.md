@@ -5,10 +5,10 @@ Cần Docker Desktop (Compose v2). Mọi lệnh chạy từ thư mục gốc rep
 ## 1. Khởi động
 
 ```bash
-make dev-up
+make up
 ```
 
-Lần đầu build image (biên dịch RocksDB ~4 phút) và Oracle khởi tạo ~1-2 phút. Thứ tự tự động:
+Lần đầu build image (vài phút) và Oracle khởi tạo ~1-2 phút. Thứ tự tự động:
 `oracle` (healthy) → `migrate` (chạy migration rồi thoát) → `coldboy`.
 
 - API: http://localhost:8080 · Swagger: http://localhost:8080/docs · Health: http://localhost:8080/health
@@ -49,12 +49,12 @@ curl localhost:8080/v1/requests/<requestId>
 ## 4. Lệnh hay dùng
 
 ```bash
-docker compose -f docker-compose.dev.yml logs -f coldboy     # log service (oracle / migrate tương tự)
-docker compose -f docker-compose.dev.yml ps                  # trạng thái
-make dev-up                                                  # build lại sau khi sửa code
-docker compose -f docker-compose.dev.yml down                # dừng, giữ dữ liệu
-docker compose -f docker-compose.dev.yml down -v             # dừng và xoá sạch (Oracle, NAS giả lập);
-                                                             # lần up sau tạo lại bảng + dữ liệu mẫu
+make up                                                  # build lại và chạy lại sau khi sửa code
+make down                                                # dừng, giữ dữ liệu
+make clean                                               # dừng và xoá sạch (Oracle, NAS giả lập);
+                                                         # lần up sau tạo lại bảng + dữ liệu mẫu
+make migrate-status                                      # trạng thái migration
+docker compose -f docker-compose.dev.yml logs -f coldboy # log service (oracle / migrate tương tự)
 ```
 
 ## 5. Lỗi thường gặp
@@ -63,6 +63,6 @@ docker compose -f docker-compose.dev.yml down -v             # dừng và xoá s
 |---|---|
 | Cổng 8080 hoặc 1522 bị chiếm | Tắt tiến trình đang dùng cổng, hoặc đổi `ports` trong `docker-compose.dev.yml` |
 | `coldboy` không lên | `logs migrate` / `logs oracle`: coldboy chỉ chạy khi migrate thành công |
-| Không có bảng `IBFT2_TRANSACTION_LOG` | Script mẫu chỉ chạy với volume Oracle mới: `down -v` rồi `make dev-up` |
+| Không có bảng `IBFT2_TRANSACTION_LOG` | Script mẫu chỉ chạy với volume Oracle mới: `make clean` rồi `make up` |
 | Tra cứu trả `ARCHIVE_NOT_READY` lâu | Ngày đó chưa được dump; chờ lượt dump (1 phút) hoặc xem log `dump ngày lỗi` |
 | Ngày tra ngoài phạm vi (400) | Ngày phải trong `[start_date, hôm nay]` của namespace (`configs/config.local.yml`) |

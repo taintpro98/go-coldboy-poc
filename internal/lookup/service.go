@@ -22,7 +22,7 @@ import (
 var Module = fx.Module("lookup", fx.Provide(NewService, NewWorker))
 
 // ErrInvalid: yêu cầu sai (ngày, key...). Lỗi bọc nó mang thông điệp cho client.
-var ErrInvalid = errors.New("yêu cầu không hợp lệ")
+var ErrInvalid = errors.New("invalid request")
 
 // MaxReferences là số key tối đa một lần tra.
 const MaxReferences = 1000
@@ -64,7 +64,7 @@ func (s *Service) ParseDate(v string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
 		return storage.Date(t.In(s.loc())), nil
 	}
-	return time.Time{}, fmt.Errorf("%w: date %q phải là YYYY-MM-DD hoặc timestamp RFC 3339", ErrInvalid, v)
+	return time.Time{}, fmt.Errorf("%w: date %q must be YYYY-MM-DD or an RFC 3339 timestamp", ErrInvalid, v)
 }
 
 // Submit nhận một lần tra: kiểm namespace, ngày, key; key đã có kết quả trả luôn, key mới tạo PENDING (trong
@@ -81,7 +81,7 @@ func (s *Service) Submit(ctx context.Context, namespace, date string, refs []str
 	now := s.now()
 	today := storage.Date(now.In(s.loc()))
 	if day.Before(ns.Start) || day.After(today) {
-		return nil, fmt.Errorf("%w: date %s ngoài phạm vi archive [%s, %s]", ErrInvalid,
+		return nil, fmt.Errorf("%w: date %s is outside the archive range [%s, %s]", ErrInvalid,
 			day.Format(time.DateOnly), ns.Start.Format(time.DateOnly), today.Format(time.DateOnly))
 	}
 	keys, err := normalizeKeys(refs)
@@ -100,7 +100,7 @@ func (s *Service) Submit(ctx context.Context, namespace, date string, refs []str
 			created++
 		}
 	}
-	s.log.InfoContext(ctx, "tra cứu", "namespace", namespace, "date", day.Format(time.DateOnly),
+	s.log.InfoContext(ctx, "lookup submitted", "namespace", namespace, "date", day.Format(time.DateOnly),
 		"keys", len(keys), "new", created)
 	return out, nil
 }
@@ -112,13 +112,13 @@ func toResult(r storage.Request) Result {
 
 func normalizeKeys(refs []string) ([]string, error) {
 	if len(refs) == 0 || len(refs) > MaxReferences {
-		return nil, fmt.Errorf("%w: references phải có 1-%d key", ErrInvalid, MaxReferences)
+		return nil, fmt.Errorf("%w: references must have 1-%d keys", ErrInvalid, MaxReferences)
 	}
 	seen := make(map[string]bool, len(refs))
 	keys := make([]string, 0, len(refs))
 	for _, k := range refs {
 		if k == "" || len(k) > maxKeyBytes || !utf8.ValidString(k) {
-			return nil, fmt.Errorf("%w: reference %q phải là chuỗi UTF-8 1-%d byte", ErrInvalid, k, maxKeyBytes)
+			return nil, fmt.Errorf("%w: reference %q must be a UTF-8 string of 1-%d bytes", ErrInvalid, k, maxKeyBytes)
 		}
 		if !seen[k] {
 			seen[k] = true
@@ -145,11 +145,11 @@ func (s *Service) RegisterWebhook(ctx context.Context, namespace, raw string, ac
 		return storage.Webhook{}, fmt.Errorf("namespace %q: %w", namespace, storage.ErrNotFound)
 	}
 	if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(raw) > 1000 {
-		return storage.Webhook{}, fmt.Errorf("%w: url %q phải là http(s)://host/... tối đa 1000 ký tự", ErrInvalid, raw)
+		return storage.Webhook{}, fmt.Errorf("%w: url %q must be http(s)://host/... with at most 1000 characters", ErrInvalid, raw)
 	}
 	w, err := s.store.UpsertWebhook(ctx, namespace, raw, active, s.now())
 	if err == nil {
-		s.log.InfoContext(ctx, "đăng ký webhook", "namespace", namespace, "url", raw, "active", active, "id", w.ID)
+		s.log.InfoContext(ctx, "webhook registered", "namespace", namespace, "url", raw, "active", active, "id", w.ID)
 	}
 	return w, err
 }

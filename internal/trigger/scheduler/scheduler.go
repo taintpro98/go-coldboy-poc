@@ -44,7 +44,7 @@ type Job interface {
 func register(lc fx.Lifecycle, log *slog.Logger, name string, cfg configs.Schedule, job Job, level slog.Level) error {
 	log = log.With("component", "scheduler", "job", name)
 	if !cfg.Enabled {
-		log.Info("luồng tắt")
+		log.Info("flow disabled")
 		return nil
 	}
 	s, err := New(name, cfg, job, log, level)
@@ -98,18 +98,18 @@ func (s *Scheduler) runOnce() {
 	ctx, cancel := context.WithTimeout(s.base, s.cfg.Timeout)
 	defer cancel()
 	start := time.Now()
-	s.log.Log(ctx, s.level, "lượt bắt đầu")
+	s.log.Log(ctx, s.level, "run started")
 	if err := s.job.Run(ctx); err != nil {
-		s.log.ErrorContext(ctx, "lượt lỗi", "err", err, "duration", time.Since(start).String())
+		s.log.ErrorContext(ctx, "run failed", "err", err, "duration", time.Since(start).String())
 		return
 	}
-	s.log.Log(ctx, s.level, "lượt xong", "duration", time.Since(start).String())
+	s.log.Log(ctx, s.level, "run done", "duration", time.Since(start).String())
 }
 
 // Start bắt đầu lịch.
 func (s *Scheduler) Start(context.Context) error {
 	s.cron.Start()
-	s.log.Info("lịch bắt đầu", "schedule", s.cfg.Spec, "timezone", s.cfg.Location.String(),
+	s.log.Info("schedule started", "schedule", s.cfg.Spec, "timezone", s.cfg.Location.String(),
 		"timeout", s.cfg.Timeout.String(), "next", s.cron.Entry(s.entryID).Next.Format(time.RFC3339))
 	return nil
 }
@@ -120,10 +120,10 @@ func (s *Scheduler) Stop(ctx context.Context) error {
 	done := s.cron.Stop()
 	select {
 	case <-done.Done():
-		s.log.Info("lịch đã dừng")
+		s.log.Info("schedule stopped")
 		return nil
 	case <-ctx.Done():
-		s.log.Error("lượt đang chạy không dừng kịp trước khi tắt")
+		s.log.Error("running job did not stop before shutdown deadline")
 		return ctx.Err()
 	}
 }

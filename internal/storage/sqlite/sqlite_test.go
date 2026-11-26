@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"coldboy/internal/database"
 	"coldboy/internal/storage/sqlite"
 	"coldboy/internal/storage/storagetest"
-	"coldboy/migrations"
 	pkgsqlite "coldboy/pkg/sqlite"
 )
 
@@ -20,7 +20,7 @@ func TestContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := (migrations.Runner{DB: db, Dialect: migrations.SQLite}).Up(ctx); err != nil {
+	if _, err := (database.Migrator{DB: db, Driver: "sqlite", Dir: "../../../migrations"}).Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	storagetest.Run(t, sqlite.New(db))

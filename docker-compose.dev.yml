@@ -1,8 +1,8 @@
 # Môi trường dev: Oracle + migrate + ColdBoy (API + lịch dump + lịch lookup).
 #
-#   docker compose -f docker-compose.dev.yml up --build     chạy (lần đầu Oracle khởi tạo ~1-2 phút)
-#   docker compose -f docker-compose.dev.yml down           dừng, giữ dữ liệu
-#   docker compose -f docker-compose.dev.yml down -v        dừng và xoá dữ liệu (Oracle, NAS giả lập)
+#   make up      chạy (lần đầu Oracle khởi tạo ~1-2 phút); tương đương docker compose -f docker-compose.dev.yml up -d --build
+#   make down    dừng, giữ dữ liệu
+#   make clean   dừng và xoá dữ liệu (Oracle, NAS giả lập)
 #
 # API: http://localhost:8080/health, Swagger: http://localhost:8080/docs
 # Oracle từ máy host: localhost:1522/FREEPDB1, user coldboy (1522 để không đụng Oracle của parquet-profile).
@@ -32,7 +32,7 @@ services:
       APP_USER_PASSWORD: ${COLDBOY_ORACLE_PASSWORD:-coldboy}
     volumes:
       - oracle-data:/opt/oracle/oradata
-      # Bảng nguồn IBFT2 + dữ liệu mẫu 5 ngày gần nhất; chỉ chạy khi volume Oracle mới (down -v để tạo lại).
+      # Bảng nguồn IBFT2 + dữ liệu mẫu 5 ngày gần nhất; chỉ chạy khi volume Oracle mới (make clean để tạo lại).
       - ./scripts/dev/oracle-init:/container-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "/opt/oracle/healthcheck.sh"]
@@ -45,7 +45,11 @@ services:
   migrate:
     <<: *coldboy
     entrypoint: ["/usr/local/bin/migrate"]
-    command: ["up"]
+    command: ["-dir", "/migrations", "up"]
+    # File SQL gắn từ repo lúc chạy; image không chứa migrations.
+    volumes:
+      - ./configs/config.local.yml:/etc/coldboy/config.yml:ro
+      - ./migrations:/migrations:ro
     restart: "no"
     depends_on:
       oracle:

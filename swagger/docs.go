@@ -185,7 +185,7 @@ const docTemplate = `{
                 },
                 "message": {
                     "type": "string",
-                    "example": "references: tối đa 1000 key"
+                    "example": "invalid request: references must have 1-1000 keys"
                 }
             }
         },

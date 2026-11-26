@@ -11,7 +11,7 @@ func TestAppendString(t *testing.T) {
 		got := appendString(nil, s)
 		var back string
 		if err := json.Unmarshal(got, &back); err != nil {
-			t.Fatalf("%q → %s: JSON không hợp lệ: %v", s, got, err)
+			t.Fatalf("%q -> %s: invalid JSON: %v", s, got, err)
 		}
 		want := s
 		if s == "bad\xffutf8" {
@@ -30,10 +30,10 @@ func TestAppendNumber(t *testing.T) {
 	}
 	for in, want := range cases {
 		if got := string(appendNumber(nil, in)); got != want {
-			t.Errorf("%q → %s, muốn %s", in, got, want)
+			t.Errorf("%q -> %s, want %s", in, got, want)
 		}
 		if !json.Valid(appendNumber(nil, in)) {
-			t.Errorf("%q: JSON không hợp lệ", in)
+			t.Errorf("%q: invalid JSON", in)
 		}
 	}
 }
@@ -45,7 +45,7 @@ func TestClassifyAndTime(t *testing.T) {
 		"TIMESTAMP WITH TIME ZONE": kindTimestampTZ, "RAW": kindBytes, "BLOB": kindBytes,
 	} {
 		if got := classify(typ); got != want {
-			t.Errorf("%s → %v, muốn %v", typ, got, want)
+			t.Errorf("%s -> %v, want %v", typ, got, want)
 		}
 	}
 	ts := time.Date(2025, 5, 1, 13, 4, 5, 123456000, time.UTC)
@@ -63,7 +63,7 @@ func TestColumnRecord(t *testing.T) {
 	cols[0].str.String, cols[0].str.Valid = "A1", true
 	cols[1].str.String, cols[1].str.Valid = "12.500", true
 	cols[2].time.Time, cols[2].time.Valid = time.Date(2025, 5, 1, 0, 0, 1, 0, time.UTC), true
-	cols[3].str.String, cols[3].str.Valid = "", true // godror trả NULL của VARCHAR2 thành "": phải ghi null
+	cols[3].str.String, cols[3].str.Valid = "", true // chuỗi rỗng từ driver (NULL của VARCHAR2): phải ghi null
 	// RAW NULL
 	var b []byte
 	b = append(b, '{')

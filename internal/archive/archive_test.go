@@ -71,7 +71,7 @@ func TestWritePublishRead(t *testing.T) {
 		t.Fatalf("stats: %+v", st)
 	}
 	if _, err := os.Stat(local + ".sst"); !os.IsNotExist(err) {
-		t.Errorf("file SST tạm còn sót: %v", err)
+		t.Errorf("temporary SST file left behind: %v", err)
 	}
 	if err := VerifyDir(local); err != nil {
 		t.Fatal(err)
@@ -92,10 +92,10 @@ func TestWritePublishRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	if left, _ := filepath.Glob(dst + ".tmp-*"); len(left) != 0 {
-		t.Fatalf("còn thư mục tạm: %v", left)
+		t.Fatalf("temporary directory left behind: %v", left)
 	}
 	if info, _ := os.Stat(dst); info.Mode().Perm()&0o222 != 0 {
-		t.Fatalf("archive trên NAS phải chỉ đọc, đang %v", info.Mode())
+		t.Fatalf("archive on NAS must be read-only, got %v", info.Mode())
 	}
 	t.Cleanup(func() { removeAll(dst) })
 
@@ -118,15 +118,15 @@ func TestWritePublishRead(t *testing.T) {
 	want := [][]byte{value(0), value(n - 1), nil, value(12345), nil}
 	for i := range keys {
 		if !bytes.Equal(got[i], want[i]) || (want[i] == nil) != (got[i] == nil) {
-			t.Errorf("key %s: được %q, muốn %q", keys[i], got[i], want[i])
+			t.Errorf("key %s: got %q, want %q", keys[i], got[i], want[i])
 		}
 	}
 	if after := listDir(t, dst); !slices.Equal(before, after) {
-		t.Fatalf("đọc đã ghi vào thư mục archive:\n trước %v\n sau   %v", before, after)
+		t.Fatalf("reading wrote into the archive directory:\n before %v\n after  %v", before, after)
 	}
 	// LOG của lần ghi thành công đã được dọn; đọc read-only không tạo LOG.
 	if logs, _ := os.ReadDir(logDir); len(logs) != 0 {
-		t.Errorf("logDir còn sót: %v", logs)
+		t.Errorf("logDir has leftovers: %v", logs)
 	}
 }
 
@@ -141,15 +141,15 @@ func TestPutRejectsUnorderedAndDuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := w.Put([]byte("B"), []byte("2")); err == nil {
-		t.Error("key trùng phải lỗi")
+		t.Error("duplicate key must fail")
 	}
 	if err := w.Put([]byte("A"), []byte("3")); err == nil {
-		t.Error("key giảm phải lỗi")
+		t.Error("decreasing key must fail")
 	}
 	w.Abort()
 	for _, p := range []string{dir, dir + ".sst"} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("Abort phải xoá %s", p)
+			t.Errorf("Abort must remove %s", p)
 		}
 	}
 }
@@ -173,7 +173,7 @@ func TestEmptyArchive(t *testing.T) {
 	defer db.Close()
 	got, err := db.MultiGet([][]byte{key(1)})
 	if err != nil || got[0] != nil {
-		t.Fatalf("archive rỗng: %q %v", got, err)
+		t.Fatalf("empty archive: %q %v", got, err)
 	}
 }
 
@@ -186,7 +186,7 @@ func TestCorruptionDetected(t *testing.T) {
 
 	ssts, _ := filepath.Glob(filepath.Join(dir, "*.sst"))
 	if len(ssts) != 1 {
-		t.Fatalf("muốn 1 file SST, có %v", ssts)
+		t.Fatalf("want 1 SST file, got %v", ssts)
 	}
 	data, err := os.ReadFile(ssts[0])
 	if err != nil {
@@ -200,8 +200,8 @@ func TestCorruptionDetected(t *testing.T) {
 	if err := os.WriteFile(ssts[0], data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyDir(dir); err == nil || !strings.Contains(err.Error(), "lệch") {
-		t.Fatalf("sha256 phải phát hiện hỏng, err=%v", err)
+	if err := VerifyDir(dir); err == nil || !strings.Contains(err.Error(), "mismatch") {
+		t.Fatalf("sha256 must detect corruption, err=%v", err)
 	}
 
 	r, err := NewReader(testOptions(), logDir)
@@ -211,7 +211,7 @@ func TestCorruptionDetected(t *testing.T) {
 	defer r.Close()
 	db, err := r.Open(dir)
 	if err != nil {
-		t.Logf("phát hiện lúc mở: %v", err) // hỏng ngay lúc mở cũng là phát hiện được
+		t.Logf("detected on open: %v", err) // hỏng ngay lúc mở cũng là phát hiện được
 		return
 	}
 	defer db.Close()
@@ -223,14 +223,14 @@ func TestCorruptionDetected(t *testing.T) {
 	if err == nil {
 		for i := range got {
 			if got[i] != nil && !bytes.Equal(got[i], value(i)) {
-				t.Fatalf("trả dữ liệu sai cho %s", keys[i])
+				t.Fatalf("returned wrong data for %s", keys[i])
 			}
 		}
-		t.Fatal("đọc block hỏng phải lỗi checksum")
+		t.Fatal("reading a corrupted block must fail the checksum")
 	}
-	t.Logf("phát hiện lúc đọc: %v", err)
+	t.Logf("detected on read: %v", err)
 	if !strings.Contains(strings.ToLower(err.Error()), "corrupt") && !strings.Contains(err.Error(), "checksum") {
-		t.Fatalf("lỗi không phải corruption: %v", err)
+		t.Fatalf("error is not a corruption: %v", err)
 	}
 }
 
@@ -245,11 +245,11 @@ func TestPublishMovesExistingAsideAsOrphan(t *testing.T) {
 			t.Fatal(err)
 		}
 		if (i == 1) != (res.Orphan != "") {
-			t.Fatalf("lần %d: orphan=%q", i, res.Orphan)
+			t.Fatalf("run %d: orphan=%q", i, res.Orphan)
 		}
 		if res.Orphan != "" {
 			if err := VerifyDir(res.Orphan); err != nil {
-				t.Fatalf("archive cũ phải còn nguyên: %v", err)
+				t.Fatalf("old archive must be intact: %v", err)
 			}
 			t.Cleanup(func() { removeAll(res.Orphan) })
 		}
@@ -264,7 +264,7 @@ func TestPublishMovesExistingAsideAsOrphan(t *testing.T) {
 	defer db.Close()
 	got, _ := db.MultiGet([][]byte{key(15)})
 	if !bytes.Equal(got[0], value(15)) {
-		t.Fatal("dst phải là archive mới (20 dòng)")
+		t.Fatal("dst must be the new archive (20 rows)")
 	}
 }
 
@@ -275,13 +275,13 @@ func TestPublishCancelledLeavesNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := Publish(ctx, local, dst); err == nil {
-		t.Fatal("ctx đã huỷ phải lỗi")
+		t.Fatal("cancelled ctx must fail")
 	}
 	if _, err := os.Stat(dst); !os.IsNotExist(err) {
-		t.Fatal("không được để lại dst")
+		t.Fatal("dst must not be left behind")
 	}
 	if left, _ := filepath.Glob(dst + ".tmp-*"); len(left) != 0 {
-		t.Fatalf("không được để lại thư mục tạm: %v", left)
+		t.Fatalf("temporary directory must not be left behind: %v", left)
 	}
 }
 
@@ -289,18 +289,18 @@ func TestDayPathRejectsUnsafeNames(t *testing.T) {
 	day := time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)
 	for _, ns := range []string{"", "..", "a/b", "../x", "-x"} {
 		if _, err := DayPath("/nas", ns, "p", day); err == nil {
-			t.Errorf("namespace %q phải bị từ chối", ns)
+			t.Errorf("namespace %q must be rejected", ns)
 		}
 	}
 	if _, err := DayPath("/nas", "ns", "a/b", day); err == nil {
-		t.Error("prefix có '/' phải bị từ chối")
+		t.Error("prefix with '/' must be rejected")
 	}
 }
 
 // Mặc định trong configs (lặp lại để configs không cần cgo) phải khớp DefaultOptions.
 func TestConfigDefaultsMatch(t *testing.T) {
 	if got := OptionsFrom(configs.Default().Archive.RocksDB); got != DefaultOptions() {
-		t.Fatalf("configs.Default().Archive.RocksDB lệch DefaultOptions:\n %+v\n %+v", got, DefaultOptions())
+		t.Fatalf("configs.Default().Archive.RocksDB differs from DefaultOptions:\n %+v\n %+v", got, DefaultOptions())
 	}
 }
 
@@ -314,6 +314,6 @@ func TestManifestRoundTrip(t *testing.T) {
 		t.Fatalf("round trip: %q", got.String())
 	}
 	if _, err := ParseManifest("xyz  ../etc/passwd\n"); err == nil {
-		t.Fatal("dòng sai phải lỗi")
+		t.Fatal("malformed line must fail")
 	}
 }

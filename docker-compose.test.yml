@@ -1,0 +1,79 @@
+# Môi trường e2e test: hai Oracle tách hẳn như môi trường thật (oracle-source: DB nguồn schema SRC; oracle-coldboy:
+# DB của ColdBoy schema COLDBOY), migrate, ColdBoy. Project riêng (coldboy-test), cổng riêng (1523, 1524, 18080)
+# để chạy song song với stack dev. Test tự bật/tắt:
+#
+#   make integration-test
+#
+# Oracle và work xoá khi down -v. Thư mục NAS gắn ra máy host ở data/integration/nas/ và được GIỮ LẠI để xem;
+# mỗi lần chạy là một namespace mới: data/integration/nas/<namespace>/YYYY/MM/ibft2-YYYYMMDD/.
+
+name: coldboy-test
+
+x-coldboy: &coldboy
+  image: coldboy:dev
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  environment:
+    COLDBOY_CONFIG: /etc/coldboy/config.yml
+    E2E_START_DATE: ${E2E_START_DATE:-2026-01-01}
+    E2E_NAMESPACE: ${E2E_NAMESPACE:-e2e-default}
+  volumes:
+    - ./test/integration/config.yml:/etc/coldboy/config.yml:ro
+
+services:
+  # DB nguồn: schema SRC + bảng IBFT2_TRANSACTION_LOG rỗng (scripts/test/oracle-init); test INSERT qua cổng 1523.
+  oracle-source:
+    image: gvenzl/oracle-free:23-slim
+    ports:
+      - "127.0.0.1:1523:1521"
+    environment:
+      ORACLE_RANDOM_PASSWORD: "yes"
+    volumes:
+      - ./scripts/test/oracle-init:/container-entrypoint-initdb.d:ro
+    healthcheck: &oracle-health
+      test: ["CMD", "/opt/oracle/healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  # DB của ColdBoy: schema COLDBOY (catalog, yêu cầu, webhook); cổng 1524 để xem khi cần.
+  oracle-coldboy:
+    image: gvenzl/oracle-free:23-slim
+    ports:
+      - "127.0.0.1:1524:1521"
+    environment:
+      ORACLE_RANDOM_PASSWORD: "yes"
+      APP_USER: coldboy
+      APP_USER_PASSWORD: coldboy
+    healthcheck: *oracle-health
+
+  migrate:
+    <<: *coldboy
+    entrypoint: ["/usr/local/bin/migrate"]
+    command: ["-dir", "/migrations", "up"]
+    # File SQL gắn từ repo lúc chạy; image không chứa migrations.
+    volumes:
+      - ./test/integration/config.yml:/etc/coldboy/config.yml:ro
+      - ./migrations:/migrations:ro
+    restart: "no"
+    depends_on:
+      oracle-coldboy:
+        condition: service_healthy
+
+  coldboy:
+    <<: *coldboy
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - ./test/integration/config.yml:/etc/coldboy/config.yml:ro
+      - ./data/integration/nas:/var/lib/coldboy/data/nas
+    # Webhook receiver của test chạy trên máy host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      oracle-source:
+        condition: service_healthy

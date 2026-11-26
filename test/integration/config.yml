@@ -1,0 +1,50 @@
+# Cấu hình ColdBoy cho e2e test (docker-compose.test.yml). Lịch chạy dày để test xong nhanh.
+# E2E_NAMESPACE, E2E_START_DATE: namespace mới mỗi lần chạy và ngày dữ liệu, do test truyền vào.
+
+timezone: Asia/Ho_Chi_Minh
+
+api:
+  addr: ":8080"
+  swagger: false
+
+dump:
+  schedule: "@every 5s"
+  timeout: 5m
+
+lookup:
+  schedule: "@every 1s"
+  timeout: 1m
+  retry_backoff: 1s
+  wait_backoff: 1s
+
+webhook:
+  timeout: 5s
+  backoff: 1s
+
+archive:
+  root: /var/lib/coldboy/data/nas
+  work_dir: /var/lib/coldboy/data/work
+
+# DB của ColdBoy: container oracle-coldboy, schema COLDBOY.
+database:
+  driver: oracle
+  oracle:
+    username: coldboy
+    password: coldboy
+    connect_string: oracle-coldboy:1521/FREEPDB1
+
+# DB nguồn: container oracle-source riêng, schema SRC (scripts/test/oracle-init).
+source:
+  oracle:
+    username: src
+    password: src
+    connect_string: oracle-source:1521/FREEPDB1
+
+namespaces:
+  - name: "${E2E_NAMESPACE}"
+    prefix: ibft2
+    table: IBFT2_TRANSACTION_LOG
+    key_column: TRANSACTION_REFERENCE_NUMBER
+    date_column: CREATED_AT
+    start_date: "${E2E_START_DATE}"
+    query_limit_per_month: 100000

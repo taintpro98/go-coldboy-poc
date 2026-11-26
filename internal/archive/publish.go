@@ -32,7 +32,7 @@ func Publish(ctx context.Context, src, dst string) (PublishResult, error) {
 	res := PublishResult{Path: dst}
 	m, err := ReadManifest(src)
 	if err != nil {
-		return res, fmt.Errorf("archive: đọc manifest của %s: %w", src, err)
+		return res, fmt.Errorf("archive: read manifest of %s: %w", src, err)
 	}
 	if err := Verify(src, m); err != nil {
 		return res, err
@@ -67,7 +67,7 @@ func Publish(ctx context.Context, src, dst string) (PublishResult, error) {
 		return res, err
 	}
 	if err := Verify(tmp, m); err != nil {
-		return res, fmt.Errorf("archive: kiểm sau khi chép lên NAS: %w", err)
+		return res, fmt.Errorf("archive: verify after copy to NAS: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return res, err
@@ -80,14 +80,14 @@ func Publish(ctx context.Context, src, dst string) (PublishResult, error) {
 		os.Chmod(dst, 0o755)
 		if err := os.Rename(dst, res.Orphan); err != nil {
 			os.Chmod(dst, 0o555)
-			return res, fmt.Errorf("archive: dời archive cũ %s: %w", dst, err)
+			return res, fmt.Errorf("archive: move old archive %s aside: %w", dst, err)
 		}
 		os.Chmod(res.Orphan, 0o555)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return res, err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
-		return res, fmt.Errorf("archive: đổi tên %s → %s: %w", tmp, dst, err)
+		return res, fmt.Errorf("archive: rename %s -> %s: %w", tmp, dst, err)
 	}
 	ok = true
 	if err := os.Chmod(dst, 0o555); err != nil {
@@ -112,7 +112,7 @@ func copyFile(ctx context.Context, src, dst string) error {
 	}
 	if _, err := io.Copy(out, ctxReader{ctx, in}); err != nil {
 		out.Close()
-		return fmt.Errorf("archive: chép %s: %w", src, err)
+		return fmt.Errorf("archive: copy %s: %w", src, err)
 	}
 	if err := out.Sync(); err != nil {
 		out.Close()

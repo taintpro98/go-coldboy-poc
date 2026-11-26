@@ -65,7 +65,7 @@ func (s *Service) Run(ctx context.Context) error {
 			continue
 		}
 		if len(days) > 0 {
-			s.log.InfoContext(ctx, "ngày cần dump", "namespace", ns.Name, "count", len(days),
+			s.log.InfoContext(ctx, "days to dump", "namespace", ns.Name, "count", len(days),
 				"first", days[0].Format(time.DateOnly), "last", days[len(days)-1].Format(time.DateOnly))
 		}
 		for _, day := range days {
@@ -73,7 +73,7 @@ func (s *Service) Run(ctx context.Context) error {
 				return errors.Join(append(errs, err)...)
 			}
 			if err := s.DumpDay(ctx, ns, day); err != nil {
-				s.log.ErrorContext(ctx, "dump ngày lỗi", "namespace", ns.Name, "day", day.Format(time.DateOnly), "err", err)
+				s.log.ErrorContext(ctx, "dump day failed", "namespace", ns.Name, "day", day.Format(time.DateOnly), "err", err)
 				errs = append(errs, fmt.Errorf("%s %s: %w", ns.Name, day.Format(time.DateOnly), err))
 			}
 		}
@@ -178,16 +178,16 @@ func (s *Service) DumpDay(ctx context.Context, ns configs.Namespace, day time.Ti
 		return err
 	}
 	if res.Orphan != "" {
-		s.log.WarnContext(ctx, "archive cùng tên đã có trên NAS (chưa ghi catalog), đã dời sang orphan để vận hành kiểm",
+		s.log.WarnContext(ctx, "archive with the same name already on NAS (not in catalog), moved aside as orphan for operators to check",
 			"namespace", ns.Name, "day", day.Format(time.DateOnly), "orphan", res.Orphan)
 	}
 	if err := s.store.InsertArchive(ctx, storage.Archive{
 		Namespace: ns.Name, Date: day, Path: dst, Records: st.Rows, Checksum: stats.Manifest.String(),
 		SizeBytes: stats.Bytes, Status: "ARCHIVED", CreatedAt: s.now(),
 	}); err != nil {
-		return fmt.Errorf("ghi catalog (archive đã ở %s): %w", dst, err)
+		return fmt.Errorf("write catalog (archive is at %s): %w", dst, err)
 	}
-	s.log.InfoContext(ctx, "dump ngày xong", "namespace", ns.Name, "day", day.Format(time.DateOnly), "rows", st.Rows,
+	s.log.InfoContext(ctx, "dump day done", "namespace", ns.Name, "day", day.Format(time.DateOnly), "rows", st.Rows,
 		"keys", stats.Records, "skipped_null_key", st.SkippedNullKey, "bytes", stats.Bytes, "path", dst,
 		"duration", time.Since(start).Round(time.Millisecond).String())
 	return nil

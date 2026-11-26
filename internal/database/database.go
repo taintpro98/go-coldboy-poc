@@ -42,14 +42,14 @@ func Open(ctx context.Context, cfg configs.Database, log *slog.Logger) (*sql.DB,
 	switch cfg.Driver {
 	case configs.DriverOracle:
 		o := cfg.OracleConfig()
-		log.Info("kết nối Oracle", "oracle", o)
+		log.Info("connecting to Oracle", "oracle", o)
 		return oracle.Open(ctx, o)
 	case configs.DriverSQLite:
 		s := cfg.SQLiteConfig()
-		log.Info("mở SQLite", "sqlite", s)
+		log.Info("opening SQLite", "sqlite", s)
 		return sqlite.Open(ctx, s)
 	}
-	return nil, fmt.Errorf("driver không hỗ trợ: %q", cfg.Driver)
+	return nil, fmt.Errorf("unsupported driver: %q", cfg.Driver)
 }
 
 // NewStore tạo storage.Store theo driver.
@@ -60,7 +60,7 @@ func NewStore(db *sql.DB, cfg configs.Config) (storage.Store, error) {
 	case configs.DriverSQLite:
 		return storagesqlite.New(db), nil
 	}
-	return nil, fmt.Errorf("driver không hỗ trợ: %q", cfg.Database.Driver)
+	return nil, fmt.Errorf("unsupported driver: %q", cfg.Database.Driver)
 }
 
 // registerNamespaceSync ghi mô tả + hạn mức của mọi namespace trong cấu hình vào COLD_NAMESPACE khi khởi động.
@@ -71,10 +71,10 @@ func registerNamespaceSync(lc fx.Lifecycle, store storage.Store, cfg configs.Con
 		for _, ns := range cfg.Namespaces {
 			if err := store.UpsertNamespace(ctx, storage.Namespace{Name: ns.Name, Description: ns.Description,
 				QueryLimitPerMonth: ns.QueryLimitPerMonth}, now); err != nil {
-				return fmt.Errorf("đồng bộ namespace %s: %w", ns.Name, err)
+				return fmt.Errorf("sync namespace %s: %w", ns.Name, err)
 			}
 		}
-		log.Info("đã đồng bộ namespace", "count", len(cfg.Namespaces))
+		log.Info("namespaces synced", "count", len(cfg.Namespaces))
 		return nil
 	}))
 }

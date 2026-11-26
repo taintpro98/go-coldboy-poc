@@ -94,7 +94,7 @@ func truncate(s string) string {
 	return s
 }
 
-// hasJSON: SNAPSHOT NULL. godror trả CLOB NULL thành "" hợp lệ, nên chuỗi rỗng cũng là NULL.
+// hasJSON: SNAPSHOT NULL. Driver Oracle có thể trả CLOB NULL thành "" hợp lệ, nên chuỗi rỗng cũng là NULL.
 func hasJSON(v sql.NullString) bool { return v.Valid && v.String != "" }
 
 func nullString(s string) any {
@@ -309,7 +309,7 @@ func (s *SQLStore) SubmitLookup(ctx context.Context, namespace string, date time
 			return err
 		}
 		if used+len(fresh) > limit {
-			return fmt.Errorf("%w: đã dùng %d, thêm %d, hạn mức %d", ErrQuotaExceeded, used, len(fresh), limit)
+			return fmt.Errorf("%w: used %d, requested %d new, limit %d", ErrQuotaExceeded, used, len(fresh), limit)
 		}
 		insert := s.q(`INSERT INTO COLD_ARCHIVE_REQUEST (ID, NAMESPACE, RECORD_KEY, ARCHIVE_DATE, STATUS, RETRY_COUNT,
 			CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ` + s.dateIn() + `, ?, 0, ` + s.timeIn() + `, ` + s.timeIn() + `)`)
@@ -335,7 +335,7 @@ func (s *SQLStore) GetRequest(ctx context.Context, id string) (Request, error) {
 	r, err := scanRequest(s.db.QueryRowContext(ctx, s.q(`SELECT `+s.requestColumns(true)+
 		` FROM COLD_ARCHIVE_REQUEST WHERE ID = ?`), id), true)
 	if errors.Is(err, sql.ErrNoRows) {
-		return r, fmt.Errorf("yêu cầu %q: %w", id, ErrNotFound)
+		return r, fmt.Errorf("request %q: %w", id, ErrNotFound)
 	}
 	return r, err
 }
@@ -363,7 +363,7 @@ func (s *SQLStore) DuePending(ctx context.Context, now time.Time, limit int) ([]
 // CompleteRequest: xem Store.
 func (s *SQLStore) CompleteRequest(ctx context.Context, id, status string, snapshot json.RawMessage, errMsg string, now time.Time) error {
 	if status != StatusValidated && status != StatusFailed {
-		return fmt.Errorf("trạng thái chốt không hợp lệ: %q", status)
+		return fmt.Errorf("invalid final status: %q", status)
 	}
 	ts := s.fmtTime(now)
 	return s.tx(ctx, func(tx *sql.Tx) error {

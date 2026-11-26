@@ -28,7 +28,7 @@ func TestOpenAppliesPragmas(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got != want {
-			t.Errorf("PRAGMA %s = %s, muốn %s", pragma, got, want)
+			t.Errorf("PRAGMA %s = %s, want %s", pragma, got, want)
 		}
 	}
 }
@@ -47,7 +47,7 @@ func TestMemorySharesOneDatabase(t *testing.T) {
 	}
 	var n int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM T").Scan(&n); err != nil {
-		t.Fatalf("bảng phải thấy được từ lần truy vấn sau: %v", err)
+		t.Fatalf("table must be visible to the next query: %v", err)
 	}
 }
 
@@ -56,7 +56,7 @@ func TestValidate(t *testing.T) {
 	err := c.Validate()
 	for _, want := range []string{"'?'", "Synchronous", "MaxOpenConns"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("Validate phải báo lỗi %s, err=%v", want, err)
+			t.Errorf("Validate must report %s, err=%v", want, err)
 		}
 	}
 }

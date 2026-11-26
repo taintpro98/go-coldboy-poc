@@ -14,9 +14,12 @@ import (
 // fakeHandlers ghi tên handler được gọi; test này chỉ kiểm định tuyến, nghiệp vụ test ở internal/.
 type fakeHandlers struct{ called string }
 
-func (f *fakeHandlers) Health(c *gin.Context)          { f.called = "Health"; c.Status(200) }
-func (f *fakeHandlers) Lookup(c *gin.Context)          { f.called = "Lookup"; c.Status(200) }
-func (f *fakeHandlers) GetRequest(c *gin.Context)      { f.called = "GetRequest:" + c.Param("requestId"); c.Status(200) }
+func (f *fakeHandlers) Health(c *gin.Context) { f.called = "Health"; c.Status(200) }
+func (f *fakeHandlers) Lookup(c *gin.Context) { f.called = "Lookup"; c.Status(200) }
+func (f *fakeHandlers) GetRequest(c *gin.Context) {
+	f.called = "GetRequest:" + c.Param("requestId")
+	c.Status(200)
+}
 func (f *fakeHandlers) RegisterWebhook(c *gin.Context) { f.called = "RegisterWebhook"; c.Status(200) }
 
 func TestRoutes(t *testing.T) {
@@ -50,10 +53,10 @@ func TestRoutes(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(c.method, c.path, strings.NewReader("{}")))
 		if w.Code != c.want || h.called != c.handler {
-			t.Errorf("%s %s: status %d handler %q, muốn %d %q", c.method, c.path, w.Code, h.called, c.want, c.handler)
+			t.Errorf("%s %s: status %d handler %q, want %d %q", c.method, c.path, w.Code, h.called, c.want, c.handler)
 		}
 	}
 	if clientCalls != 3 || adminCalls != 1 {
-		t.Errorf("ClientAuth chạy %d lần (muốn 3: mọi /v1), AdminAuth %d lần (muốn 1: /v1/admin)", clientCalls, adminCalls)
+		t.Errorf("ClientAuth ran %d times (want 3: every /v1), AdminAuth %d times (want 1: /v1/admin)", clientCalls, adminCalls)
 	}
 }

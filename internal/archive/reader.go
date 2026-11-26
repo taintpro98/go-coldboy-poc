@@ -46,7 +46,7 @@ type DB struct {
 func (r *Reader) Open(dir string) (*DB, error) {
 	db, err := grocksdb.OpenDbForReadOnly(r.opts, dir, false)
 	if err != nil {
-		return nil, fmt.Errorf("archive: mở %s: %w", dir, err)
+		return nil, fmt.Errorf("archive: open %s: %w", dir, err)
 	}
 	return &DB{db: db, ro: r.ro}, nil
 }

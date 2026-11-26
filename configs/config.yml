@@ -58,11 +58,9 @@ source:
     username: coldboy_reader
     password: ${COLDBOY_SOURCE_PASSWORD} # hoặc password_file
     connect_string: localhost:1521/FREEPDB1
-    config_dir: ""
-    lib_dir: ""
     pool:
-      min_sessions: 1
-      max_sessions: 2
+      max_open_conns: 2
+      max_idle_conns: 1
 
 # Archive RocksDB: mỗi ngày của một namespace là một thư mục <root>/<namespace>/YYYY/MM/<prefix>-YYYYMMDD.
 archive:
@@ -91,13 +89,10 @@ database:
   oracle:
     username: coldboy
     password: ${COLDBOY_ORACLE_PASSWORD} # hoặc password_file: /run/secrets/oracle-password
-    connect_string: localhost:1521/FREEPDB1 # host:port/service | tcps://host:port/service | alias TNS
-    config_dir: "" # thư mục tnsnames.ora / sqlnet.ora / wallet
-    lib_dir: "" # thư mục Oracle Instant Client (macOS); Linux dùng đường dẫn hệ thống
-    pool:
-      min_sessions: 1
-      max_sessions: 10
-      increment: 1
-      wait_timeout: 5s
-      max_lifetime: 1h
-      session_timeout: 5m
+    connect_string: localhost:1521/FREEPDB1 # host:port/service | (DESCRIPTION=...)
+    options: {} # tham số go-ora, ví dụ TLS: {SSL: "true", WALLET: /etc/coldboy/wallet}
+    pool: # pool của database/sql
+      max_open_conns: 10
+      max_idle_conns: 2
+      max_lifetime: 1h # kết nối sống quá lâu thì mở lại
+      max_idle_time: 5m # kết nối rảnh quá lâu thì đóng

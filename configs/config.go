@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	_ "time/tzdata" // nhúng dữ liệu múi giờ: mọi binary đọc cấu hình chạy được trên image không có tzdata
 
 	"github.com/robfig/cron/v3"
 	"go.yaml.in/yaml/v3"
@@ -150,22 +151,21 @@ const (
 type Oracle struct {
 	Username string `yaml:"username"`
 	// Password: thường là "${COLDBOY_ORACLE_PASSWORD}". Chỉ đặt một trong Password và PasswordFile.
-	Password      string     `yaml:"password"`
-	PasswordFile  string     `yaml:"password_file"`
-	ConnectString string     `yaml:"connect_string"`
-	ConfigDir     string     `yaml:"config_dir"`
-	LibDir        string     `yaml:"lib_dir"`
-	Pool          OraclePool `yaml:"pool"`
+	Password     string `yaml:"password"`
+	PasswordFile string `yaml:"password_file"`
+	// ConnectString: "host:port/service" hoặc (DESCRIPTION=...).
+	ConnectString string `yaml:"connect_string"`
+	// Options: tham số kết nối go-ora, ví dụ SSL: "true", WALLET: /path (TLS), TIMEOUT: "30".
+	Options map[string]string `yaml:"options"`
+	Pool    OraclePool        `yaml:"pool"`
 }
 
-// OraclePool là tham số session pool Oracle.
+// OraclePool là tham số pool kết nối (pool của database/sql).
 type OraclePool struct {
-	MinSessions    int           `yaml:"min_sessions"`
-	MaxSessions    int           `yaml:"max_sessions"`
-	Increment      int           `yaml:"increment"`
-	WaitTimeout    time.Duration `yaml:"wait_timeout"`
-	MaxLifetime    time.Duration `yaml:"max_lifetime"`
-	SessionTimeout time.Duration `yaml:"session_timeout"`
+	MaxOpenConns int           `yaml:"max_open_conns"`
+	MaxIdleConns int           `yaml:"max_idle_conns"`
+	MaxLifetime  time.Duration `yaml:"max_lifetime"`
+	MaxIdleTime  time.Duration `yaml:"max_idle_time"`
 }
 
 // SQLite là phần cấu hình SQLite trong file; đổi sang pkg/sqlite.Config bằng SQLiteConfig.
@@ -227,8 +227,8 @@ func Default() Config {
 		},
 	}
 	for _, p := range []*OraclePool{&c.Database.Oracle.Pool, &c.Source.Oracle.Pool} {
-		p.MinSessions, p.MaxSessions, p.Increment = o.PoolMinSessions, o.PoolMaxSessions, o.PoolIncrement
-		p.WaitTimeout, p.MaxLifetime, p.SessionTimeout = o.PoolWaitTimeout, o.PoolMaxLifetime, o.PoolSessionTimeout
+		p.MaxOpenConns, p.MaxIdleConns = o.MaxOpenConns, o.MaxIdleConns
+		p.MaxLifetime, p.MaxIdleTime = o.ConnMaxLifetime, o.ConnMaxIdleTime
 	}
 	return c
 }
@@ -248,11 +248,11 @@ func LoadDefault() (Config, error) { return Load(Path()) }
 func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Config{}, fmt.Errorf("đọc cấu hình: %w", err)
+		return Config{}, fmt.Errorf("read config: %w", err)
 	}
 	c, err := Parse(data)
 	if err != nil {
-		return c, fmt.Errorf("cấu hình %s: %w", path, err)
+		return c, fmt.Errorf("config %s: %w", path, err)
 	}
 	return c, nil
 }
@@ -287,31 +287,31 @@ func Parse(data []byte) (Config, error) {
 func (c Config) Validate() error {
 	var errs []error
 	if !c.API.Enabled && !c.Dump.Enabled && !c.Lookup.Enabled {
-		errs = append(errs, errors.New("phải bật ít nhất một luồng: api, dump hoặc lookup"))
+		errs = append(errs, errors.New("at least one flow must be enabled: api, dump or lookup"))
 	}
 	if c.API.Enabled && c.API.Addr == "" {
-		errs = append(errs, errors.New("api.addr trống"))
+		errs = append(errs, errors.New("api.addr is empty"))
 	}
 	errs = append(errs, c.Dump.validate("dump"), c.Lookup.validate("lookup"), c.Database.Validate(), c.Archive.validate())
 	if c.Lookup.Enabled && (c.Lookup.BatchSize < 1 || c.Lookup.MaxRetries < 1 || c.Lookup.RetryBackoff <= 0 || c.Lookup.WaitBackoff <= 0) {
-		errs = append(errs, errors.New("lookup: batch_size, max_retries phải >= 1; retry_backoff, wait_backoff phải > 0"))
+		errs = append(errs, errors.New("lookup: batch_size, max_retries must be >= 1; retry_backoff, wait_backoff must be > 0"))
 	}
 	if c.Webhook.Timeout <= 0 || c.Webhook.MaxAttempts < 1 || c.Webhook.Backoff <= 0 || c.Webhook.BatchSize < 1 {
-		errs = append(errs, errors.New("webhook: timeout, backoff phải > 0; max_attempts, batch_size phải >= 1"))
+		errs = append(errs, errors.New("webhook: timeout, backoff must be > 0; max_attempts, batch_size must be >= 1"))
 	}
 	if c.Dump.MaxDaysPerRun < 0 {
-		errs = append(errs, errors.New("dump.max_days_per_run không được âm"))
+		errs = append(errs, errors.New("dump.max_days_per_run must not be negative"))
 	}
 	if c.Dump.Enabled {
 		if err := c.SourceOracleConfig().Validate(); err != nil {
 			errs = append(errs, fmt.Errorf("source: %w", err))
 		}
 		if c.Source.FetchSize < 1 {
-			errs = append(errs, errors.New("source.fetch_size phải >= 1"))
+			errs = append(errs, errors.New("source.fetch_size must be >= 1"))
 		}
 	}
 	if (c.Dump.Enabled || c.Lookup.Enabled) && len(c.Namespaces) == 0 {
-		errs = append(errs, errors.New("namespaces trống: cần ít nhất một namespace"))
+		errs = append(errs, errors.New("namespaces is empty: at least one namespace is required"))
 	}
 	return errors.Join(errs...)
 }
@@ -331,36 +331,36 @@ func (c *Config) normalizeNamespaces() error {
 		n := &c.Namespaces[i]
 		at := fmt.Sprintf("namespaces[%d] (%s)", i, n.Name)
 		if !safeName.MatchString(n.Name) || len(n.Name) > 64 {
-			errs = append(errs, fmt.Errorf("%s: name không hợp lệ", at))
+			errs = append(errs, fmt.Errorf("%s: invalid name", at))
 		}
 		if seen[n.Name] {
-			errs = append(errs, fmt.Errorf("%s: name trùng", at))
+			errs = append(errs, fmt.Errorf("%s: duplicate name", at))
 		}
 		seen[n.Name] = true
 		if !safeName.MatchString(n.Prefix) {
-			errs = append(errs, fmt.Errorf("%s: prefix không hợp lệ", at))
+			errs = append(errs, fmt.Errorf("%s: invalid prefix", at))
 		}
 		if n.IDColumn == "" {
 			n.IDColumn = "ID"
 		}
 		table := strings.Split(n.Table, ".")
 		if len(table) > 2 {
-			errs = append(errs, fmt.Errorf("%s: table %q không hợp lệ", at, n.Table))
+			errs = append(errs, fmt.Errorf("%s: invalid table %q", at, n.Table))
 		}
 		for _, part := range table {
 			if !oracleIdent.MatchString(part) {
-				errs = append(errs, fmt.Errorf("%s: table %q không hợp lệ", at, n.Table))
+				errs = append(errs, fmt.Errorf("%s: invalid table %q", at, n.Table))
 				break
 			}
 		}
 		for name, col := range map[string]string{"key_column": n.KeyColumn, "date_column": n.DateColumn, "id_column": n.IDColumn} {
 			if !oracleIdent.MatchString(col) {
-				errs = append(errs, fmt.Errorf("%s: %s %q không hợp lệ", at, name, col))
+				errs = append(errs, fmt.Errorf("%s: invalid %s %q", at, name, col))
 			}
 		}
 		start, err := time.Parse("2006-01-02", n.StartDate)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: start_date %q phải dạng YYYY-MM-DD", at, n.StartDate))
+			errs = append(errs, fmt.Errorf("%s: start_date %q must be YYYY-MM-DD", at, n.StartDate))
 		}
 		n.Start = start
 		n.MinAgeDays, n.QueryLimitPerMonth = 1, 2000
@@ -371,10 +371,10 @@ func (c *Config) normalizeNamespaces() error {
 			n.QueryLimitPerMonth = *n.QueryLimitRaw
 		}
 		if n.MinAgeDays < 1 {
-			errs = append(errs, fmt.Errorf("%s: min_age_days phải >= 1 (ngày hôm nay chưa đủ dữ liệu)", at))
+			errs = append(errs, fmt.Errorf("%s: min_age_days must be >= 1 (today is not complete yet)", at))
 		}
 		if n.QueryLimitPerMonth < 0 {
-			errs = append(errs, fmt.Errorf("%s: query_limit_per_month không được âm", at))
+			errs = append(errs, fmt.Errorf("%s: query_limit_per_month must not be negative", at))
 		}
 	}
 	return errors.Join(errs...)
@@ -386,7 +386,7 @@ func (o *Oracle) resolvePassword(at string) error {
 		return nil
 	}
 	if o.Password != "" {
-		return fmt.Errorf("%s: chỉ đặt một trong password và password_file", at)
+		return fmt.Errorf("%s: set only one of password and password_file", at)
 	}
 	b, err := os.ReadFile(o.PasswordFile)
 	if err != nil {
@@ -405,10 +405,10 @@ func (s Schedule) validate(name string) error {
 		errs = append(errs, fmt.Errorf("%s.schedule %q: %w", name, s.Spec, err))
 	}
 	if s.Timeout <= 0 {
-		errs = append(errs, fmt.Errorf("%s.timeout phải > 0", name))
+		errs = append(errs, fmt.Errorf("%s.timeout must be > 0", name))
 	}
 	if s.Location == nil {
-		errs = append(errs, fmt.Errorf("%s: chưa có timezone", name))
+		errs = append(errs, fmt.Errorf("%s: timezone is not set", name))
 	}
 	return errors.Join(errs...)
 }
@@ -416,13 +416,13 @@ func (s Schedule) validate(name string) error {
 func (a Archive) validate() error {
 	var errs []error
 	if a.Root == "" {
-		errs = append(errs, errors.New("archive.root trống"))
+		errs = append(errs, errors.New("archive.root is empty"))
 	}
 	if a.WorkDir == "" {
-		errs = append(errs, errors.New("archive.work_dir trống"))
+		errs = append(errs, errors.New("archive.work_dir is empty"))
 	}
 	if a.Root != "" && a.WorkDir != "" && filepath.Clean(a.Root) == filepath.Clean(a.WorkDir) {
-		errs = append(errs, errors.New("archive.work_dir phải khác archive.root (work_dir là ổ cục bộ)"))
+		errs = append(errs, errors.New("archive.work_dir must differ from archive.root (work_dir is local disk)"))
 	}
 	return errors.Join(errs...)
 }
@@ -435,7 +435,7 @@ func (d Database) Validate() error {
 	case DriverSQLite:
 		return d.SQLiteConfig().Validate()
 	}
-	return fmt.Errorf("database.driver phải là oracle hoặc sqlite, đang là %q", d.Driver)
+	return fmt.Errorf("database.driver must be oracle or sqlite, got %q", d.Driver)
 }
 
 // OracleConfig đổi sang cấu hình của pkg/oracle.
@@ -447,17 +447,14 @@ func (c Config) SourceOracleConfig() oracle.Config { return c.Source.Oracle.conf
 func (o Oracle) config() oracle.Config {
 	p := o.Pool
 	return oracle.Config{
-		Username:           o.Username,
-		Password:           oracle.Secret(o.Password),
-		ConnectString:      o.ConnectString,
-		ConfigDir:          o.ConfigDir,
-		LibDir:             o.LibDir,
-		PoolMinSessions:    p.MinSessions,
-		PoolMaxSessions:    p.MaxSessions,
-		PoolIncrement:      p.Increment,
-		PoolWaitTimeout:    p.WaitTimeout,
-		PoolMaxLifetime:    p.MaxLifetime,
-		PoolSessionTimeout: p.SessionTimeout,
+		Username:        o.Username,
+		Password:        oracle.Secret(o.Password),
+		ConnectString:   o.ConnectString,
+		Options:         o.Options,
+		MaxOpenConns:    p.MaxOpenConns,
+		MaxIdleConns:    p.MaxIdleConns,
+		ConnMaxLifetime: p.MaxLifetime,
+		ConnMaxIdleTime: p.MaxIdleTime,
 	}
 }
 

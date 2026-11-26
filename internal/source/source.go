@@ -11,11 +11,11 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/godror/godror"
 	"go.uber.org/fx"
 
 	"coldboy/configs"
@@ -50,6 +50,13 @@ type Source struct {
 func New(cfg oracle.Config, fetchSize int, log *slog.Logger) *Source {
 	// So sánh và sắp xếp chuỗi theo byte, khớp thứ tự key của RocksDB.
 	cfg.SessionInit = append(cfg.SessionInit, "ALTER SESSION SET NLS_SORT = BINARY", "ALTER SESSION SET NLS_COMP = BINARY")
+	// Số dòng mỗi lô fetch (go-ora giải mã cả lô vào RAM; POC đo lô 1.000 là cân bằng).
+	opts := map[string]string{}
+	for k, v := range cfg.Options {
+		opts[k] = v
+	}
+	opts["PREFETCH_ROWS"] = strconv.Itoa(fetchSize)
+	cfg.Options = opts
 	return &Source{cfg: cfg, fetchSize: fetchSize, log: log.With("component", "source")}
 }
 
@@ -99,10 +106,9 @@ func (s *Source) Stream(ctx context.Context, ns configs.Namespace, day time.Time
 	query := fmt.Sprintf(`SELECT * FROM %s WHERE %s >= TO_DATE(:1, 'YYYY-MM-DD') AND %s < TO_DATE(:2, 'YYYY-MM-DD')
 		ORDER BY %s, %s`, ns.Table, ns.DateColumn, ns.DateColumn, ns.KeyColumn, ns.IDColumn)
 	from, to := day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02")
-	rows, err := db.QueryContext(ctx, query, from, to,
-		godror.FetchArraySize(s.fetchSize), godror.PrefetchCount(0))
+	rows, err := db.QueryContext(ctx, query, from, to)
 	if err != nil {
-		return st, fmt.Errorf("source: truy vấn %s ngày %s: %w", ns.Table, from, err)
+		return st, fmt.Errorf("source: query %s day %s: %w", ns.Table, from, err)
 	}
 	defer rows.Close()
 
@@ -119,10 +125,10 @@ func (s *Source) Stream(ctx context.Context, ns configs.Namespace, day time.Time
 		}
 	}
 	if keyIdx < 0 {
-		return st, fmt.Errorf("source: bảng %s không có cột key %s", ns.Table, ns.KeyColumn)
+		return st, fmt.Errorf("source: table %s has no key column %s", ns.Table, ns.KeyColumn)
 	}
 	if cols[keyIdx].kind != kindString {
-		return st, fmt.Errorf("source: cột key %s phải là kiểu chuỗi", ns.KeyColumn)
+		return st, fmt.Errorf("source: key column %s must be a string type", ns.KeyColumn)
 	}
 	dest := make([]any, len(cols))
 	for i := range cols {
@@ -132,7 +138,7 @@ func (s *Source) Stream(ctx context.Context, ns configs.Namespace, day time.Time
 	var buf []byte
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
-			return st, fmt.Errorf("source: đọc dòng: %w", err)
+			return st, fmt.Errorf("source: read row: %w", err)
 		}
 		key := cols[keyIdx].str
 		if isNull(key) {
@@ -208,6 +214,6 @@ func (c *column) append(b []byte) []byte {
 	return appendString(b, c.str.String)
 }
 
-// isNull: Oracle không phân biệt chuỗi rỗng và NULL (” IS NULL luôn đúng), nhưng godror trả NULL của cột
-// chuỗi thành "" hợp lệ. Coi cả hai là NULL để JSON ghi null như giá trị thật trong DB.
+// isNull: Oracle không phân biệt chuỗi rỗng và NULL (chuỗi rỗng IS NULL luôn đúng); tuỳ driver, NULL của cột
+// chuỗi có thể đọc ra "" hợp lệ. Coi cả hai là NULL để JSON ghi null như giá trị thật trong DB.
 func isNull(s sql.NullString) bool { return !s.Valid || s.String == "" }

@@ -50,5 +50,5 @@ database:
     password: ${COLDBOY_ORACLE_PASSWORD}
     connect_string: oracle:1521/FREEPDB1
     pool:
-      min_sessions: 1
-      max_sessions: 5
+      max_open_conns: 5
+      max_idle_conns: 1

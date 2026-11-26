@@ -45,21 +45,21 @@ func DefaultConfig() Config {
 func (c Config) Validate() error {
 	var errs []error
 	if c.Path == "" {
-		errs = append(errs, errors.New("sqlite: thiếu Path"))
+		errs = append(errs, errors.New("sqlite: Path is required"))
 	}
 	if strings.ContainsRune(c.Path, '?') {
-		errs = append(errs, errors.New("sqlite: Path không được chứa '?'"))
+		errs = append(errs, errors.New("sqlite: Path must not contain '?'"))
 	}
 	if c.BusyTimeout < 0 {
-		errs = append(errs, errors.New("sqlite: BusyTimeout không được âm"))
+		errs = append(errs, errors.New("sqlite: BusyTimeout must not be negative"))
 	}
 	switch strings.ToUpper(c.Synchronous) {
 	case "FULL", "NORMAL", "EXTRA":
 	default:
-		errs = append(errs, fmt.Errorf("sqlite: Synchronous phải là FULL, NORMAL hoặc EXTRA, đang là %q", c.Synchronous))
+		errs = append(errs, fmt.Errorf("sqlite: Synchronous must be FULL, NORMAL or EXTRA, got %q", c.Synchronous))
 	}
 	if c.MaxOpenConns < 1 {
-		errs = append(errs, fmt.Errorf("sqlite: MaxOpenConns phải >= 1, đang là %d", c.MaxOpenConns))
+		errs = append(errs, fmt.Errorf("sqlite: MaxOpenConns must be >= 1, got %d", c.MaxOpenConns))
 	}
 	return errors.Join(errs...)
 }
@@ -107,11 +107,11 @@ func Open(ctx context.Context, c Config) (*sql.DB, error) {
 	var fk int
 	if err := db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("sqlite: mở %s: %w", c.Path, err)
+		return nil, fmt.Errorf("sqlite: open %s: %w", c.Path, err)
 	}
 	if fk != 1 {
 		db.Close()
-		return nil, fmt.Errorf("sqlite: %s: foreign_keys chưa bật", c.Path)
+		return nil, fmt.Errorf("sqlite: %s: foreign_keys is not enabled", c.Path)
 	}
 	return db, nil
 }

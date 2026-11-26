@@ -1,6 +1,7 @@
 -- Retry cho yêu cầu tra cứu và hàng đợi gửi webhook (outbox).
 
 -- ERROR_MESSAGE: lý do FAILED hoặc lỗi lần thử gần nhất. NEXT_ATTEMPT_AT: chưa tới thì worker bỏ qua (NULL = ngay).
+-- +migrate Up
 ALTER TABLE COLD_ARCHIVE_REQUEST ADD (
   ERROR_MESSAGE    VARCHAR2(500),
   NEXT_ATTEMPT_AT  TIMESTAMP
@@ -28,3 +29,7 @@ CREATE INDEX COLD_DELIVERY_DUE_IX ON COLD_WEBHOOK_DELIVERY (STATUS, NEXT_ATTEMPT
 
 -- Khoá ngoại WEBHOOK_ID (Oracle không tự tạo index cho khoá ngoại).
 CREATE INDEX COLD_DELIVERY_WEBHOOK_IX ON COLD_WEBHOOK_DELIVERY (WEBHOOK_ID);
+
+-- +migrate Down
+DROP TABLE COLD_WEBHOOK_DELIVERY;
+ALTER TABLE COLD_ARCHIVE_REQUEST DROP (ERROR_MESSAGE, NEXT_ATTEMPT_AT);

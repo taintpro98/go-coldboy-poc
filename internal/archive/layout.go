@@ -14,10 +14,10 @@ var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // Chỉ phần ngày của day được dùng (theo múi giờ của day).
 func DayPath(root, namespace, prefix string, day time.Time) (string, error) {
 	if !safeName.MatchString(namespace) || namespace == "." || namespace == ".." {
-		return "", fmt.Errorf("archive: namespace không hợp lệ: %q", namespace)
+		return "", fmt.Errorf("archive: invalid namespace: %q", namespace)
 	}
 	if !safeName.MatchString(prefix) {
-		return "", fmt.Errorf("archive: prefix không hợp lệ: %q", prefix)
+		return "", fmt.Errorf("archive: invalid prefix: %q", prefix)
 	}
 	return filepath.Join(root, namespace, day.Format("2006"), day.Format("01"),
 		prefix+"-"+day.Format("20060102")), nil

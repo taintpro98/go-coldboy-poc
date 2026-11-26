@@ -37,7 +37,7 @@ func CreateWriter(dir, logDir string, o Options) (*Writer, error) {
 		return nil, err
 	}
 	if _, err := os.Stat(dir); err == nil {
-		return nil, fmt.Errorf("archive: %s đã tồn tại", dir)
+		return nil, fmt.Errorf("archive: %s already exists", dir)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func CreateWriter(dir, logDir string, o Options) (*Writer, error) {
 	w.sst = grocksdb.NewSSTFileWriter(w.env, w.opts)
 	if err := w.sst.Open(w.sstPath); err != nil {
 		w.Abort()
-		return nil, fmt.Errorf("archive: mở SST %s: %w", w.sstPath, err)
+		return nil, fmt.Errorf("archive: open SST %s: %w", w.sstPath, err)
 	}
 	return w, nil
 }
@@ -65,13 +65,13 @@ func CreateWriter(dir, logDir string, o Options) (*Writer, error) {
 // Put thêm một cặp. Key phải lớn hơn key trước theo thứ tự byte (nguồn phải sắp theo NLS_SORT=BINARY).
 func (w *Writer) Put(key, value []byte) error {
 	if w.closed {
-		return errors.New("archive: Writer đã đóng")
+		return errors.New("archive: Writer is closed")
 	}
 	if len(key) == 0 {
-		return errors.New("archive: key rỗng")
+		return errors.New("archive: empty key")
 	}
 	if w.records > 0 && bytes.Compare(key, w.lastKey) <= 0 {
-		return fmt.Errorf("archive: key không tăng dần: %q sau %q (trùng key, hoặc nguồn chưa sắp theo byte)", key, w.lastKey)
+		return fmt.Errorf("archive: key not increasing: %q after %q (duplicate key, or source not sorted by bytes)", key, w.lastKey)
 	}
 	if err := w.sst.Put(key, value); err != nil {
 		return fmt.Errorf("archive: ghi key %q: %w", key, err)
@@ -84,7 +84,7 @@ func (w *Writer) Put(key, value []byte) error {
 // Finish đóng SST, ingest vào DB mới, fsync mọi file và ghi SHA256SUMS. Lỗi thì dọn sạch như Abort.
 func (w *Writer) Finish() (Stats, error) {
 	if w.closed {
-		return Stats{}, errors.New("archive: Writer đã đóng")
+		return Stats{}, errors.New("archive: Writer is closed")
 	}
 	stats, err := w.finish()
 	if err != nil {
@@ -100,14 +100,14 @@ func (w *Writer) finish() (Stats, error) {
 	// SstFileWriter không tạo được file rỗng: ngày không có dòng nào thì chỉ tạo DB rỗng.
 	if w.records > 0 {
 		if err := w.sst.Finish(); err != nil {
-			return Stats{}, fmt.Errorf("archive: đóng SST: %w", err)
+			return Stats{}, fmt.Errorf("archive: finish SST: %w", err)
 		}
 	}
 	w.opts.SetCreateIfMissing(true)
 	w.opts.SetErrorIfExists(true)
 	db, err := grocksdb.OpenDb(w.opts, w.dir)
 	if err != nil {
-		return Stats{}, fmt.Errorf("archive: tạo DB %s: %w", w.dir, err)
+		return Stats{}, fmt.Errorf("archive: create DB %s: %w", w.dir, err)
 	}
 	if w.records > 0 {
 		ingest := grocksdb.NewDefaultIngestExternalFileOptions()

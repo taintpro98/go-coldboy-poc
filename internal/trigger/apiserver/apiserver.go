@@ -36,7 +36,7 @@ type Params struct {
 func register(p Params) {
 	log := p.Log.With("component", "apiserver")
 	if !p.Config.API.Enabled {
-		log.Info("luồng API tắt (api.enabled: false)")
+		log.Info("API flow disabled (api.enabled: false)")
 		return
 	}
 	engine := gin.New()
@@ -57,17 +57,17 @@ func register(p Params) {
 			if err != nil {
 				return err
 			}
-			log.Info("HTTP lắng nghe", "addr", ln.Addr().String(), "swagger", p.Config.API.Swagger)
+			log.Info("HTTP listening", "addr", ln.Addr().String(), "swagger", p.Config.API.Swagger)
 			go func() {
 				if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-					log.Error("HTTP server dừng ngoài ý muốn", "err", err)
+					log.Error("HTTP server stopped unexpectedly", "err", err)
 					_ = p.Shutdown.Shutdown(fx.ExitCode(1))
 				}
 			}()
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
-			log.Info("HTTP đang tắt, chờ request dở xong")
+			log.Info("HTTP shutting down, waiting for in-flight requests")
 			return srv.Shutdown(ctx)
 		},
 	})

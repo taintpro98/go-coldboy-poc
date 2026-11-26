@@ -57,25 +57,25 @@ func DefaultOptions() Options {
 func (o Options) Validate() error {
 	var errs []error
 	if o.BlockSize < 1<<10 {
-		errs = append(errs, fmt.Errorf("archive: BlockSize phải >= 1024, đang là %d", o.BlockSize))
+		errs = append(errs, fmt.Errorf("archive: BlockSize must be >= 1024, got %d", o.BlockSize))
 	}
 	if o.BloomBitsPerKey < 0 {
-		errs = append(errs, errors.New("archive: BloomBitsPerKey không được âm"))
+		errs = append(errs, errors.New("archive: BloomBitsPerKey must not be negative"))
 	}
 	if o.BlockCacheBytes < 1<<20 {
-		errs = append(errs, fmt.Errorf("archive: BlockCacheBytes phải >= 1 MiB, đang là %d", o.BlockCacheBytes))
+		errs = append(errs, fmt.Errorf("archive: BlockCacheBytes must be >= 1 MiB, got %d", o.BlockCacheBytes))
 	}
 	if o.PartitionedIndex && o.MetadataBlockSize < 1<<10 {
-		errs = append(errs, fmt.Errorf("archive: MetadataBlockSize phải >= 1024, đang là %d", o.MetadataBlockSize))
+		errs = append(errs, fmt.Errorf("archive: MetadataBlockSize must be >= 1024, got %d", o.MetadataBlockSize))
 	}
 	if o.ZstdLevel < 1 || o.ZstdLevel > 22 {
-		errs = append(errs, fmt.Errorf("archive: ZstdLevel phải trong [1, 22], đang là %d", o.ZstdLevel))
+		errs = append(errs, fmt.Errorf("archive: ZstdLevel must be in [1, 22], got %d", o.ZstdLevel))
 	}
 	if o.ZstdDictBytes < 0 {
-		errs = append(errs, errors.New("archive: ZstdDictBytes không được âm"))
+		errs = append(errs, errors.New("archive: ZstdDictBytes must not be negative"))
 	}
 	if o.ZstdDictBytes > 0 && (o.ZstdTrainBytes < o.ZstdDictBytes || o.ZstdDictBufferBytes < o.ZstdTrainBytes) {
-		errs = append(errs, errors.New("archive: cần ZstdDictBytes <= ZstdTrainBytes <= ZstdDictBufferBytes"))
+		errs = append(errs, errors.New("archive: requires ZstdDictBytes <= ZstdTrainBytes <= ZstdDictBufferBytes"))
 	}
 	return errors.Join(errs...)
 }
