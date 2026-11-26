@@ -17,7 +17,8 @@ api:
 dump:
   enabled: true
   schedule: "0 1 * * *"
-  timeout: 6h # thời gian tối đa một lượt
+  timeout: 6h # hết giờ thì không bắt đầu ngày mới (graceful stop)
+  grace: 2h # thời gian tối đa chạy nốt ngày đang dump sau khi hết timeout (0 = không giới hạn)
   max_days_per_run: 0 # số ngày tối đa một lượt (0 = mọi ngày còn thiếu)
 
 # Luồng 3: lịch worker xử lý yêu cầu PENDING và gửi webhook.

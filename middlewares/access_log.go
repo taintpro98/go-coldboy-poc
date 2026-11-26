@@ -1,4 +1,4 @@
-package httpapi
+package middlewares
 
 import (
 	"log/slog"

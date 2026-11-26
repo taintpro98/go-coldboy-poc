@@ -69,6 +69,9 @@ type Dump struct {
 	// MaxDaysPerRun: số ngày tối đa dump trong một lượt (0 = mọi ngày còn thiếu), để lượt đầu khi có nhiều
 	// ngày tồn đọng không chạy quá timeout.
 	MaxDaysPerRun int `yaml:"max_days_per_run"`
+	// Grace: thời gian tối đa để chạy nốt ngày đang dump sau khi hết timeout của lượt (graceful stop: hết giờ
+	// thì không bắt đầu ngày mới, ngày đang dump được chạy nốt). 0 = không giới hạn.
+	Grace time.Duration `yaml:"grace"`
 }
 
 // Lookup là cấu hình luồng worker tra cứu.
@@ -206,7 +209,7 @@ func Default() Config {
 	c := Config{
 		Timezone: "Asia/Ho_Chi_Minh",
 		API:      API{Enabled: true, Addr: ":8080", Swagger: true},
-		Dump:     Dump{Schedule: Schedule{Enabled: true, Spec: "0 1 * * *", Timeout: 6 * time.Hour}},
+		Dump:     Dump{Schedule: Schedule{Enabled: true, Spec: "0 1 * * *", Timeout: 6 * time.Hour}, Grace: 2 * time.Hour},
 		Lookup: Lookup{
 			Schedule:  Schedule{Enabled: true, Spec: "@every 10s", Timeout: 5 * time.Minute},
 			BatchSize: 1000, MaxRetries: 5, RetryBackoff: time.Minute, WaitBackoff: 10 * time.Minute,
@@ -298,6 +301,9 @@ func (c Config) Validate() error {
 	}
 	if c.Webhook.Timeout <= 0 || c.Webhook.MaxAttempts < 1 || c.Webhook.Backoff <= 0 || c.Webhook.BatchSize < 1 {
 		errs = append(errs, errors.New("webhook: timeout, backoff must be > 0; max_attempts, batch_size must be >= 1"))
+	}
+	if c.Dump.Grace < 0 {
+		errs = append(errs, errors.New("dump.grace must not be negative"))
 	}
 	if c.Dump.MaxDaysPerRun < 0 {
 		errs = append(errs, errors.New("dump.max_days_per_run must not be negative"))

@@ -65,8 +65,8 @@ internal/
   lookup/                    Service: nhận tra cứu (hạn mức tháng, idempotent); Worker.Run: PENDING → MultiGet →
                              VALIDATED/FAILED (NOT_FOUND) + outbox webhook; ngày chưa dump thì chờ; lỗi đọc thì
                              retry có backoff; gửi webhook song song, gửi lại có backoff
-  httpapi/                   handler (kèm chú thích Swagger), middleware (access log; TLS, xác thực sau), DTO
-routes/                      khai báo route gin: /health, /v1/records:lookup, /v1/requests/:id, /v1/admin/webhooks,
+  httpapi/                   handler (kèm chú thích Swagger)
+routes/                      khai báo route gin: /health, /v1/records:lookup, /v1/requests/:id, /v1/admin/webhooks, /v1/admin/dump (POST chạy, DELETE dừng êm),
                              /swagger; middleware xác thực client/admin gắn theo nhóm route
 pkg/                         thư viện dùng chung, không phụ thuộc internal/
   oracle/                    cấu hình + mở kết nối Oracle (pool, timeout, TLS)

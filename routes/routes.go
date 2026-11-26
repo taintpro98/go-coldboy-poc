@@ -15,6 +15,8 @@ type Handlers interface {
 	Lookup(*gin.Context)
 	GetRequest(*gin.Context)
 	RegisterWebhook(*gin.Context)
+	TriggerDump(*gin.Context)
+	StopDump(*gin.Context)
 }
 
 // Options cấu hình middleware theo nhóm route.
@@ -33,6 +35,8 @@ type Options struct {
 //	POST /v1/records:lookup
 //	GET  /v1/requests/:requestId
 //	POST /v1/admin/webhooks
+//	POST /v1/admin/dump
+//	DELETE /v1/admin/dump
 //	GET  /docs, /docs/*any        Swagger UI (khi Options.Swagger)
 func Register(r *gin.Engine, h Handlers, opt Options) {
 	r.GET("/health", h.Health)
@@ -44,6 +48,8 @@ func Register(r *gin.Engine, h Handlers, opt Options) {
 
 	admin := v1.Group("/admin", opt.AdminAuth...)
 	admin.POST("/webhooks", h.RegisterWebhook)
+	admin.POST("/dump", h.TriggerDump)
+	admin.DELETE("/dump", h.StopDump)
 
 	if opt.Swagger {
 		// /docs và /docs/ chuyển về trang UI; các file khác (index.html, doc.json, js, css) do gin-swagger phục vụ.

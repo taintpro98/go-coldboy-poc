@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"go.uber.org/fx"
@@ -44,6 +45,9 @@ type Service struct {
 	arc   archive.Store
 	log   *slog.Logger
 	now   func() time.Time
+
+	mu   sync.Mutex
+	stop context.CancelFunc // khác nil khi đang có lượt chạy; gọi để yêu cầu dừng êm
 }
 
 // New tạo Service.
@@ -54,11 +58,84 @@ func New(cfg configs.Config, store storage.Store, src RowSource, arc archive.Sto
 // SetNow đổi đồng hồ (test).
 func (s *Service) SetNow(now func() time.Time) { s.now = now }
 
+// ErrBusy: đã có một lượt dump đang chạy (single writer: lịch và API admin không chạy chồng nhau).
+var ErrBusy = errors.New("dump is already running")
+
+// ErrNotRunning: không có lượt dump nào đang chạy để dừng.
+var ErrNotRunning = errors.New("dump is not running")
+
+// begin đăng ký một lượt chạy (single writer). ctx trả về bị huỷ khi lượt hết hạn hoặc khi gọi Stop; end gỡ đăng ký.
+func (s *Service) begin(parent context.Context) (context.Context, func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stop != nil {
+		return nil, nil, ErrBusy
+	}
+	ctx, cancel := context.WithCancel(parent)
+	s.stop = cancel
+	return ctx, func() {
+		cancel()
+		s.mu.Lock()
+		s.stop = nil
+		s.mu.Unlock()
+	}, nil
+}
+
 // Run chạy một lượt: mọi namespace, mọi ngày còn thiếu (cũ trước). Lỗi một ngày được ghi log và gom lại, các
-// ngày khác vẫn chạy; ctx bị huỷ thì dừng ngay.
+// ngày khác vẫn chạy. Dừng êm (graceful): ctx hết hạn/bị huỷ hoặc Stop được gọi thì không bắt đầu ngày mới,
+// ngày đang dump được chạy nốt (tối đa dump.grace). Trả ErrBusy nếu đang có lượt khác chạy.
 func (s *Service) Run(ctx context.Context) error {
+	ctx, end, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	return s.run(ctx)
+}
+
+// Trigger chạy một lượt ở nền (API admin), không chờ kết thúc; timeout tính từ lúc bắt đầu. Trả ErrBusy nếu
+// đang có lượt khác chạy. Kết quả chỉ ghi log. Tắt service giữa chừng thì ngày dở vẫn "chưa archive", lượt sau làm lại.
+func (s *Service) Trigger(timeout time.Duration) error {
+	tctx, tcancel := context.WithTimeout(context.Background(), timeout)
+	ctx, end, err := s.begin(tctx)
+	if err != nil {
+		tcancel()
+		return err
+	}
+	go func() {
+		defer tcancel()
+		defer end()
+		start := time.Now()
+		s.log.Info("manual run started")
+		if err := s.run(ctx); err != nil {
+			s.log.Error("manual run failed", "err", err, "duration", time.Since(start).String())
+			return
+		}
+		s.log.Info("manual run done", "duration", time.Since(start).String())
+	}()
+	return nil
+}
+
+// Stop yêu cầu lượt đang chạy (do lịch hay API) dừng êm: không bắt đầu ngày mới, ngày đang dump được chạy nốt
+// (tối đa dump.grace) rồi lượt kết thúc. Trả ngay, không chờ. Trả ErrNotRunning nếu không có lượt nào chạy.
+func (s *Service) Stop() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stop == nil {
+		return ErrNotRunning
+	}
+	s.log.Warn("stop requested: will finish the current day, then stop")
+	s.stop()
+	return nil
+}
+
+func (s *Service) run(ctx context.Context) error {
 	var errs []error
 	for _, ns := range s.cfg.Namespaces {
+		if err := ctx.Err(); err != nil {
+			s.log.WarnContext(ctx, "stop requested or time is up, not starting new namespace", "namespace", ns.Name)
+			return errors.Join(append(errs, err)...)
+		}
 		days, err := s.pendingDays(ctx, ns)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", ns.Name, err))
@@ -70,15 +147,29 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 		for _, day := range days {
 			if err := ctx.Err(); err != nil {
+				s.log.WarnContext(ctx, "stop requested or time is up, stopping before next day", "namespace", ns.Name, "next_day", day.Format(time.DateOnly))
 				return errors.Join(append(errs, err)...)
 			}
-			if err := s.DumpDay(ctx, ns, day); err != nil {
+			// Ngày đang dump không bị huỷ theo ctx của lượt: chạy nốt, chỉ bị giới hạn bởi dump.grace.
+			err := s.dumpDayGraceful(ctx, ns, day)
+			if err != nil {
 				s.log.ErrorContext(ctx, "dump day failed", "namespace", ns.Name, "day", day.Format(time.DateOnly), "err", err)
 				errs = append(errs, fmt.Errorf("%s %s: %w", ns.Name, day.Format(time.DateOnly), err))
 			}
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// dumpDayGraceful chạy DumpDay tách khỏi việc huỷ của ctx lượt (giữ giá trị), chỉ giới hạn bởi dump.grace.
+func (s *Service) dumpDayGraceful(ctx context.Context, ns configs.Namespace, day time.Time) error {
+	dayCtx := context.WithoutCancel(ctx)
+	if g := s.cfg.Dump.Grace; g > 0 {
+		var cancel context.CancelFunc
+		dayCtx, cancel = context.WithTimeout(dayCtx, g)
+		defer cancel()
+	}
+	return s.DumpDay(dayCtx, ns, day)
 }
 
 // pendingDays trả các ngày từ start_date tới (hôm nay - min_age_days) chưa có trong catalog, tối đa

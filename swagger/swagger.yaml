@@ -1,6 +1,6 @@
 basePath: /
 definitions:
-  httpapi.ErrorResponse:
+  dtos.ErrorResponse:
     properties:
       code:
         example: INVALID_REQUEST
@@ -9,7 +9,7 @@ definitions:
         example: 'invalid request: references must have 1-1000 keys'
         type: string
     type: object
-  httpapi.HealthResponse:
+  dtos.HealthResponse:
     properties:
       checks:
         additionalProperties:
@@ -22,7 +22,7 @@ definitions:
         example: ok
         type: string
     type: object
-  httpapi.LookupRequest:
+  dtos.LookupRequest:
     properties:
       date:
         description: 'Date: ngày archive "YYYY-MM-DD", hoặc timestamp RFC 3339 (ColdBoy
@@ -46,14 +46,14 @@ definitions:
     - namespace
     - references
     type: object
-  httpapi.LookupResponse:
+  dtos.LookupResponse:
     properties:
       results:
         items:
-          $ref: '#/definitions/httpapi.LookupResult'
+          $ref: '#/definitions/dtos.LookupResult'
         type: array
     type: object
-  httpapi.LookupResult:
+  dtos.LookupResult:
     properties:
       async:
         description: 'Async: true = chưa có kết quả (PENDING), sẽ gửi qua webhook;
@@ -86,7 +86,7 @@ definitions:
         example: VALIDATED
         type: string
     type: object
-  httpapi.RegisterWebhookRequest:
+  dtos.RegisterWebhookRequest:
     properties:
       active:
         description: 'Active: false để tắt webhook đã đăng ký (mặc định true).'
@@ -102,7 +102,7 @@ definitions:
     - namespace
     - url
     type: object
-  httpapi.RequestStatus:
+  dtos.RequestStatus:
     properties:
       createdAt:
         example: "2025-06-10T08:30:15.123Z"
@@ -140,7 +140,23 @@ definitions:
         example: "2025-06-10T08:30:20.456Z"
         type: string
     type: object
-  httpapi.Webhook:
+  dtos.StopDumpResponse:
+    properties:
+      status:
+        enum:
+        - stopping
+        example: stopping
+        type: string
+    type: object
+  dtos.TriggerDumpResponse:
+    properties:
+      status:
+        enum:
+        - started
+        example: started
+        type: string
+    type: object
+  dtos.Webhook:
     properties:
       active:
         example: true
@@ -173,14 +189,52 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.HealthResponse'
+            $ref: '#/definitions/dtos.HealthResponse'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/httpapi.HealthResponse'
+            $ref: '#/definitions/dtos.HealthResponse'
       summary: Tình trạng service
       tags:
       - system
+  /v1/admin/dump:
+    delete:
+      description: |-
+        Yêu cầu lượt dump đang chạy (do lịch hay API) dừng êm: không bắt đầu ngày mới, ngày đang dump được chạy nốt (tối đa dump.grace) rồi lượt kết thúc.
+        Trả 202 ngay, không chờ dừng xong; theo dõi qua log. Không có lượt nào đang chạy trả 409 DUMP_NOT_RUNNING.
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/dtos.StopDumpResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dtos.ErrorResponse'
+      summary: Dừng luồng dump (admin)
+      tags:
+      - admin
+    post:
+      description: |-
+        Kích hoạt một lượt dump như lịch: mọi namespace, mọi ngày còn thiếu (tối đa max_days_per_run). Chạy ở nền, trả 202 ngay; kết quả xem log.
+        Chỉ một lượt chạy tại một thời điểm (single writer): đang chạy (kể cả do lịch) thì trả 409 DUMP_RUNNING.
+        Instance không bật luồng dump (dump.enabled=false) trả 409 DUMP_DISABLED.
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/dtos.TriggerDumpResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dtos.ErrorResponse'
+      summary: Chạy luồng dump ngay (admin)
+      tags:
+      - admin
   /v1/admin/webhooks:
     post:
       consumes:
@@ -194,22 +248,22 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/httpapi.RegisterWebhookRequest'
+          $ref: '#/definitions/dtos.RegisterWebhookRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.Webhook'
+            $ref: '#/definitions/dtos.Webhook'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpapi.ErrorResponse'
+            $ref: '#/definitions/dtos.ErrorResponse'
         "404":
           description: namespace không tồn tại
           schema:
-            $ref: '#/definitions/httpapi.ErrorResponse'
+            $ref: '#/definitions/dtos.ErrorResponse'
       summary: Đăng ký webhook (admin)
       tags:
       - admin
@@ -228,26 +282,26 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/httpapi.LookupRequest'
+          $ref: '#/definitions/dtos.LookupRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.LookupResponse'
+            $ref: '#/definitions/dtos.LookupResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpapi.ErrorResponse'
+            $ref: '#/definitions/dtos.ErrorResponse'
         "404":
           description: namespace không tồn tại
           schema:
-            $ref: '#/definitions/httpapi.ErrorResponse'
+            $ref: '#/definitions/dtos.ErrorResponse'
         "429":
           description: vượt hạn mức tháng
           schema:
-            $ref: '#/definitions/httpapi.ErrorResponse'
+            $ref: '#/definitions/dtos.ErrorResponse'
       summary: Tra cứu batch (async)
       tags:
       - records
@@ -267,11 +321,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.RequestStatus'
+            $ref: '#/definitions/dtos.RequestStatus'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/httpapi.ErrorResponse'
+            $ref: '#/definitions/dtos.ErrorResponse'
       summary: Lấy kết quả một yêu cầu
       tags:
       - records

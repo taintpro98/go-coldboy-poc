@@ -116,6 +116,22 @@ ColdBoy là archive service **tra cứu theo nhu cầu** với cơ chế **async
 { "namespace": "ms-pp-ibft2", "url": "https://client.example.com/coldboy/callback" }
 ```
  
+### `POST /v1/admin/dump` — chạy luồng dump ngay (admin)
+
+**Chỉ admin.** Kích hoạt một lượt dump như lịch (mọi namespace, mọi ngày còn thiếu, tối đa `max_days_per_run`), chạy ở nền. Không có body.
+
+- **202** `{"status":"started"}`: đã nhận, kết quả xem log (`manual run done/failed`).
+- **409 `DUMP_RUNNING`**: đang có lượt dump chạy (kể cả do lịch), single writer nên không chạy chồng.
+- **409 `DUMP_DISABLED`**: instance này tắt luồng dump (`dump.enabled=false`).
+
+### `DELETE /v1/admin/dump` — dừng luồng dump (admin)
+
+**Chỉ admin.** Yêu cầu lượt dump đang chạy (do lịch hay API) dừng **êm**: không bắt đầu ngày mới, ngày đang dump được chạy nốt (tối đa `dump.grace`) rồi lượt kết thúc. Hết `dump.timeout` cũng dừng theo cách này.
+
+- **202** `{"status":"stopping"}`: đã nhận lệnh, không chờ dừng xong (xem log).
+- **409 `DUMP_NOT_RUNNING`**: không có lượt nào đang chạy.
+- **409 `DUMP_DISABLED`**: instance này tắt luồng dump.
+
 ### `POST /v1/records:lookup` — tra cứu batch (async)
  
 Body:

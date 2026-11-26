@@ -29,13 +29,63 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.HealthResponse"
+                            "$ref": "#/definitions/dtos.HealthResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.HealthResponse"
+                            "$ref": "#/definitions/dtos.HealthResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/dump": {
+            "post": {
+                "description": "Kích hoạt một lượt dump như lịch: mọi namespace, mọi ngày còn thiếu (tối đa max_days_per_run). Chạy ở nền, trả 202 ngay; kết quả xem log.\nChỉ một lượt chạy tại một thời điểm (single writer): đang chạy (kể cả do lịch) thì trả 409 DUMP_RUNNING.\nInstance không bật luồng dump (dump.enabled=false) trả 409 DUMP_DISABLED.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Chạy luồng dump ngay (admin)",
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.TriggerDumpResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Yêu cầu lượt dump đang chạy (do lịch hay API) dừng êm: không bắt đầu ngày mới, ngày đang dump được chạy nốt (tối đa dump.grace) rồi lượt kết thúc.\nTrả 202 ngay, không chờ dừng xong; theo dõi qua log. Không có lượt nào đang chạy trả 409 DUMP_NOT_RUNNING.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Dừng luồng dump (admin)",
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.StopDumpResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     }
                 }
@@ -61,7 +111,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/httpapi.RegisterWebhookRequest"
+                            "$ref": "#/definitions/dtos.RegisterWebhookRequest"
                         }
                     }
                 ],
@@ -69,19 +119,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.Webhook"
+                            "$ref": "#/definitions/dtos.Webhook"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "namespace không tồn tại",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     }
                 }
@@ -107,7 +157,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/httpapi.LookupRequest"
+                            "$ref": "#/definitions/dtos.LookupRequest"
                         }
                     }
                 ],
@@ -115,25 +165,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.LookupResponse"
+                            "$ref": "#/definitions/dtos.LookupResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "namespace không tồn tại",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     },
                     "429": {
                         "description": "vượt hạn mức tháng",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     }
                 }
@@ -162,13 +212,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.RequestStatus"
+                            "$ref": "#/definitions/dtos.RequestStatus"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                            "$ref": "#/definitions/dtos.ErrorResponse"
                         }
                     }
                 }
@@ -176,7 +226,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "httpapi.ErrorResponse": {
+        "dtos.ErrorResponse": {
             "type": "object",
             "properties": {
                 "code": {
@@ -189,7 +239,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.HealthResponse": {
+        "dtos.HealthResponse": {
             "type": "object",
             "properties": {
                 "checks": {
@@ -208,7 +258,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.LookupRequest": {
+        "dtos.LookupRequest": {
             "type": "object",
             "required": [
                 "date",
@@ -239,18 +289,18 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.LookupResponse": {
+        "dtos.LookupResponse": {
             "type": "object",
             "properties": {
                 "results": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/httpapi.LookupResult"
+                        "$ref": "#/definitions/dtos.LookupResult"
                     }
                 }
             }
         },
-        "httpapi.LookupResult": {
+        "dtos.LookupResult": {
             "type": "object",
             "properties": {
                 "async": {
@@ -289,7 +339,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.RegisterWebhookRequest": {
+        "dtos.RegisterWebhookRequest": {
             "type": "object",
             "required": [
                 "namespace",
@@ -311,7 +361,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.RequestStatus": {
+        "dtos.RequestStatus": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -363,7 +413,31 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.Webhook": {
+        "dtos.StopDumpResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "stopping"
+                    ],
+                    "example": "stopping"
+                }
+            }
+        },
+        "dtos.TriggerDumpResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "started"
+                    ],
+                    "example": "started"
+                }
+            }
+        },
+        "dtos.Webhook": {
             "type": "object",
             "properties": {
                 "active": {

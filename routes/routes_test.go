@@ -21,6 +21,8 @@ func (f *fakeHandlers) GetRequest(c *gin.Context) {
 	c.Status(200)
 }
 func (f *fakeHandlers) RegisterWebhook(c *gin.Context) { f.called = "RegisterWebhook"; c.Status(200) }
+func (f *fakeHandlers) StopDump(c *gin.Context)        { f.called = "StopDump"; c.Status(202) }
+func (f *fakeHandlers) TriggerDump(c *gin.Context)     { f.called = "TriggerDump"; c.Status(202) }
 
 func TestRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -43,6 +45,8 @@ func TestRoutes(t *testing.T) {
 		{"POST", "/v1/recordsXlookup", 404, ""},
 		{"GET", "/v1/requests/abc", 200, "GetRequest:abc"},
 		{"POST", "/v1/admin/webhooks", 200, "RegisterWebhook"},
+		{"POST", "/v1/admin/dump", 202, "TriggerDump"},
+		{"DELETE", "/v1/admin/dump", 202, "StopDump"},
 		{"GET", "/docs/doc.json", 200, ""},
 		{"GET", "/docs/index.html", 200, ""},
 		{"GET", "/docs", 301, ""},
@@ -56,7 +60,7 @@ func TestRoutes(t *testing.T) {
 			t.Errorf("%s %s: status %d handler %q, want %d %q", c.method, c.path, w.Code, h.called, c.want, c.handler)
 		}
 	}
-	if clientCalls != 3 || adminCalls != 1 {
-		t.Errorf("ClientAuth ran %d times (want 3: every /v1), AdminAuth %d times (want 1: /v1/admin)", clientCalls, adminCalls)
+	if clientCalls != 5 || adminCalls != 3 {
+		t.Errorf("ClientAuth ran %d times (want 5: every /v1), AdminAuth %d times (want 3: /v1/admin)", clientCalls, adminCalls)
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"go.uber.org/fx"
 
 	"coldboy/configs"
-	"coldboy/internal/httpapi"
+	"coldboy/middlewares"
 	"coldboy/routes"
 )
 
@@ -40,7 +40,7 @@ func register(p Params) {
 		return
 	}
 	engine := gin.New()
-	engine.Use(gin.Recovery(), httpapi.AccessLog(log))
+	engine.Use(gin.Recovery(), middlewares.AccessLog(log))
 	routes.Register(engine, p.Handlers, routes.Options{Swagger: p.Config.API.Swagger})
 
 	srv := &http.Server{

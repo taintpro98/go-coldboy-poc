@@ -14,7 +14,7 @@
 //	@description	Archive service cho dữ liệu giao dịch lạnh: tra cứu theo key + ngày, kết quả async qua webhook.
 //	@BasePath		/
 //
-//go:generate go tool swag init --generalInfo main.go --dir ./,../../internal/httpapi --output ../../swagger --outputTypes go,json,yaml
+//go:generate go tool swag init --generalInfo main.go --dir ./,../../internal/httpapi,../../internal/dtos --output ../../swagger --outputTypes go,json,yaml
 package main
 
 import (
