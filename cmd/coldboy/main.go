@@ -13,6 +13,8 @@
 //	@version		1.0
 //	@description	Archive service cho dữ liệu giao dịch lạnh: tra cứu theo key + ngày, kết quả async qua webhook.
 //	@BasePath		/
+//	@securityDefinitions.basic	AdminBasicAuth
+//	@description	API admin: HTTP Basic, username "admin", password là API key (api.admin_api_key).
 //
 //go:generate go tool swag init --generalInfo main.go --dir ./,../../internal/httpapi,../../internal/dtos --output ../../swagger --outputTypes go,json,yaml
 package main

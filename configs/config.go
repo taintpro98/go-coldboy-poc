@@ -51,6 +51,9 @@ type API struct {
 	Enabled bool   `yaml:"enabled"`
 	Addr    string `yaml:"addr"`
 	Swagger bool   `yaml:"swagger"`
+	// AdminAPIKey: API key của route /v1/admin (HTTP Basic: username "admin", password là key này).
+	// Trống = API admin bị khoá (403). Đặt qua biến môi trường: admin_api_key: ${COLDBOY_ADMIN_API_KEY}.
+	AdminAPIKey string `yaml:"admin_api_key"`
 }
 
 // Schedule là cấu hình một luồng chạy theo lịch.

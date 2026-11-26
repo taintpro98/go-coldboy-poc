@@ -41,7 +41,10 @@ func register(p Params) {
 	}
 	engine := gin.New()
 	engine.Use(gin.Recovery(), middlewares.AccessLog(log))
-	routes.Register(engine, p.Handlers, routes.Options{Swagger: p.Config.API.Swagger})
+	routes.Register(engine, p.Handlers, routes.Options{
+		Swagger:   p.Config.API.Swagger,
+		AdminAuth: []gin.HandlerFunc{middlewares.AdminBasicAuth(p.Config.API.AdminAPIKey)},
+	})
 
 	srv := &http.Server{
 		Addr:              p.Config.API.Addr,

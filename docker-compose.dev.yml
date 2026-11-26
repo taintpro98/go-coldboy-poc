@@ -16,8 +16,14 @@ x-coldboy: &coldboy
   environment:
     COLDBOY_CONFIG: /etc/coldboy/config.yml
     COLDBOY_ORACLE_PASSWORD: ${COLDBOY_ORACLE_PASSWORD:-coldboy}
+    COLDBOY_ADMIN_API_KEY: ${COLDBOY_ADMIN_API_KEY:-dev-admin-key}
+    COLDBOY_SOURCE_USER: ${COLDBOY_SOURCE_USER:-}
+    COLDBOY_SOURCE_PASSWORD: ${COLDBOY_SOURCE_PASSWORD:-}
+    COLDBOY_SOURCE_CONNECT: ${COLDBOY_SOURCE_CONNECT:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway" # Linux; Docker Desktop (macOS/Windows) có sẵn
   volumes:
-    - ./configs/config.local.yml:/etc/coldboy/config.yml:ro
+    - ./configs/${COLDBOY_CONFIG_FILE:-config.local.yml}:/etc/coldboy/config.yml:ro
     - coldboy-work:/var/lib/coldboy/data/work
     - coldboy-nas:/var/lib/coldboy/data/nas
 
@@ -48,7 +54,7 @@ services:
     command: ["-dir", "/migrations", "up"]
     # File SQL gắn từ repo lúc chạy; image không chứa migrations.
     volumes:
-      - ./configs/config.local.yml:/etc/coldboy/config.yml:ro
+      - ./configs/${COLDBOY_CONFIG_FILE:-config.local.yml}:/etc/coldboy/config.yml:ro
       - ./migrations:/migrations:ro
     restart: "no"
     depends_on:

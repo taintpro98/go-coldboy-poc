@@ -6,6 +6,7 @@ timezone: Asia/Ho_Chi_Minh
 api:
   addr: ":8080"
   swagger: true
+  admin_api_key: ${COLDBOY_ADMIN_API_KEY}
 
 # Dev: chạy dày hơn để thấy kết quả ngay.
 dump:

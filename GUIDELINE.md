@@ -35,7 +35,8 @@ docker compose -f docker-compose.dev.yml exec oracle bash -c \
 
 ```bash
 # Đăng ký webhook (tuỳ chọn; URL phải tới được từ container, máy host là host.docker.internal)
-curl -X POST localhost:8080/v1/admin/webhooks -H 'Content-Type: application/json' \
+# API admin dùng Basic auth: user admin, password là COLDBOY_ADMIN_API_KEY (dev mặc định dev-admin-key)
+curl -u admin:dev-admin-key -X POST localhost:8080/v1/admin/webhooks -H 'Content-Type: application/json' \
   -d '{"namespace":"ms-pp-ibft2","url":"http://host.docker.internal:18999/cb"}'
 
 # Tra cứu: key mới trả async=true + requestId

@@ -173,8 +173,7 @@ definitions:
     type: object
 info:
   contact: {}
-  description: 'Archive service cho dữ liệu giao dịch lạnh: tra cứu theo key + ngày,
-    kết quả async qua webhook.'
+  description: 'API admin: HTTP Basic, username "admin", password là API key (api.admin_api_key).'
   title: ColdBoy API
   version: "1.0"
 paths:
@@ -213,6 +212,8 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/dtos.ErrorResponse'
+      security:
+      - AdminBasicAuth: []
       summary: Dừng luồng dump (admin)
       tags:
       - admin
@@ -232,6 +233,8 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/dtos.ErrorResponse'
+      security:
+      - AdminBasicAuth: []
       summary: Chạy luồng dump ngay (admin)
       tags:
       - admin
@@ -264,6 +267,8 @@ paths:
           description: namespace không tồn tại
           schema:
             $ref: '#/definitions/dtos.ErrorResponse'
+      security:
+      - AdminBasicAuth: []
       summary: Đăng ký webhook (admin)
       tags:
       - admin
@@ -329,4 +334,7 @@ paths:
       summary: Lấy kết quả một yêu cầu
       tags:
       - records
+securityDefinitions:
+  AdminBasicAuth:
+    type: basic
 swagger: "2.0"

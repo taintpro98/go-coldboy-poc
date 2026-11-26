@@ -43,6 +43,11 @@ const docTemplate = `{
         },
         "/v1/admin/dump": {
             "post": {
+                "security": [
+                    {
+                        "AdminBasicAuth": []
+                    }
+                ],
                 "description": "Kích hoạt một lượt dump như lịch: mọi namespace, mọi ngày còn thiếu (tối đa max_days_per_run). Chạy ở nền, trả 202 ngay; kết quả xem log.\nChỉ một lượt chạy tại một thời điểm (single writer): đang chạy (kể cả do lịch) thì trả 409 DUMP_RUNNING.\nInstance không bật luồng dump (dump.enabled=false) trả 409 DUMP_DISABLED.",
                 "produces": [
                     "application/json"
@@ -67,6 +72,11 @@ const docTemplate = `{
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "AdminBasicAuth": []
+                    }
+                ],
                 "description": "Yêu cầu lượt dump đang chạy (do lịch hay API) dừng êm: không bắt đầu ngày mới, ngày đang dump được chạy nốt (tối đa dump.grace) rồi lượt kết thúc.\nTrả 202 ngay, không chờ dừng xong; theo dõi qua log. Không có lượt nào đang chạy trả 409 DUMP_NOT_RUNNING.",
                 "produces": [
                     "application/json"
@@ -93,6 +103,11 @@ const docTemplate = `{
         },
         "/v1/admin/webhooks": {
             "post": {
+                "security": [
+                    {
+                        "AdminBasicAuth": []
+                    }
+                ],
                 "description": "Đăng ký URL nhận kết quả của namespace; đăng ký lại cùng URL thì cập nhật (active=false để tắt).\nMột namespace có thể có nhiều webhook; mỗi kết quả được gửi tới mọi webhook đang bật.",
                 "consumes": [
                     "application/json"
@@ -458,6 +473,11 @@ const docTemplate = `{
                 }
             }
         }
+    },
+    "securityDefinitions": {
+        "AdminBasicAuth": {
+            "type": "basic"
+        }
     }
 }`
 
@@ -468,7 +488,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "ColdBoy API",
-	Description:      "Archive service cho dữ liệu giao dịch lạnh: tra cứu theo key + ngày, kết quả async qua webhook.",
+	Description:      "API admin: HTTP Basic, username \"admin\", password là API key (api.admin_api_key).",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

@@ -184,6 +184,7 @@ func (h *Handler) GetRequest(c *gin.Context) {
 //	@Success	200		{object}	dtos.Webhook
 //	@Failure	400		{object}	dtos.ErrorResponse
 //	@Failure	404		{object}	dtos.ErrorResponse	"namespace không tồn tại"
+//	@Security		AdminBasicAuth
 //	@Router		/v1/admin/webhooks [post]
 func (h *Handler) RegisterWebhook(c *gin.Context) {
 	var req dtos.RegisterWebhookRequest
@@ -209,6 +210,7 @@ func (h *Handler) RegisterWebhook(c *gin.Context) {
 //	@Produce		json
 //	@Success		202	{object}	dtos.StopDumpResponse
 //	@Failure		409	{object}	dtos.ErrorResponse
+//	@Security		AdminBasicAuth
 //	@Router			/v1/admin/dump [delete]
 func (h *Handler) StopDump(c *gin.Context) {
 	if !h.dumpEnabled {
@@ -236,6 +238,7 @@ func (h *Handler) StopDump(c *gin.Context) {
 //	@Produce		json
 //	@Success		202	{object}	dtos.TriggerDumpResponse
 //	@Failure		409	{object}	dtos.ErrorResponse
+//	@Security		AdminBasicAuth
 //	@Router			/v1/admin/dump [post]
 func (h *Handler) TriggerDump(c *gin.Context) {
 	if !h.dumpEnabled {

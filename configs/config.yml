@@ -11,6 +11,7 @@ api:
   enabled: true
   addr: ":8080"
   swagger: true # Swagger UI tại /docs
+  admin_api_key: ${COLDBOY_ADMIN_API_KEY} # Basic auth cho /v1/admin (user "admin", password là key); trống = khoá API admin
 
 # Luồng 2: lịch dump Oracle → NAS. Chỉ MỘT instance được bật (single writer).
 # schedule: cron 5 trường (phút giờ ngày tháng thứ), hoặc @every 10s, @hourly, @daily.
