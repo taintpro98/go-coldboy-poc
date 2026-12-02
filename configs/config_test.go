@@ -25,7 +25,8 @@ func TestLoadSampleFile(t *testing.T) {
 	if c.Database.Driver != DriverSQLite || c.Database.SQLite.Path == "" {
 		t.Errorf("database: %+v", c.Database)
 	}
-	if c.Dump.Spec != "0 1 * * *" || c.Dump.Timeout != 6*time.Hour || c.Lookup.Timeout != 5*time.Minute {
+	if c.Dump.Spec != "0 1 * * *" || c.Dump.Timeout != 6*time.Hour || c.Lookup.Timeout != 5*time.Minute ||
+		c.Dump.ProgressInterval != 30*time.Second {
 		t.Errorf("schedules: dump %+v lookup %+v", c.Dump, c.Lookup)
 	}
 	if c.Dump.Location == nil || c.Dump.Location.String() != "Asia/Ho_Chi_Minh" || c.Lookup.Location != c.Dump.Location {

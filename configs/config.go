@@ -75,6 +75,9 @@ type Dump struct {
 	// Grace: thời gian tối đa để chạy nốt ngày đang dump sau khi hết timeout của lượt (graceful stop: hết giờ
 	// thì không bắt đầu ngày mới, ngày đang dump được chạy nốt). 0 = không giới hạn.
 	Grace time.Duration `yaml:"grace"`
+	// ProgressInterval: khoảng thời gian giữa hai dòng log tiến trình khi đang stream một ngày (số dòng, số
+	// key, tốc độ). 0 = tắt.
+	ProgressInterval time.Duration `yaml:"progress_interval"`
 }
 
 // Lookup là cấu hình luồng worker tra cứu.
@@ -212,7 +215,8 @@ func Default() Config {
 	c := Config{
 		Timezone: "Asia/Ho_Chi_Minh",
 		API:      API{Enabled: true, Addr: ":8080", Swagger: true},
-		Dump:     Dump{Schedule: Schedule{Enabled: true, Spec: "0 1 * * *", Timeout: 6 * time.Hour}, Grace: 2 * time.Hour},
+		Dump: Dump{Schedule: Schedule{Enabled: true, Spec: "0 1 * * *", Timeout: 6 * time.Hour}, Grace: 2 * time.Hour,
+			ProgressInterval: 30 * time.Second},
 		Lookup: Lookup{
 			Schedule:  Schedule{Enabled: true, Spec: "@every 10s", Timeout: 5 * time.Minute},
 			BatchSize: 1000, MaxRetries: 5, RetryBackoff: time.Minute, WaitBackoff: 10 * time.Minute,
@@ -307,6 +311,9 @@ func (c Config) Validate() error {
 	}
 	if c.Dump.Grace < 0 {
 		errs = append(errs, errors.New("dump.grace must not be negative"))
+	}
+	if c.Dump.ProgressInterval < 0 {
+		errs = append(errs, errors.New("dump.progress_interval must not be negative"))
 	}
 	if c.Dump.MaxDaysPerRun < 0 {
 		errs = append(errs, errors.New("dump.max_days_per_run must not be negative"))

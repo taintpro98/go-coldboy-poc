@@ -145,11 +145,13 @@ func (s *Service) run(ctx context.Context) error {
 			s.log.InfoContext(ctx, "days to dump", "namespace", ns.Name, "count", len(days),
 				"first", days[0].Format(time.DateOnly), "last", days[len(days)-1].Format(time.DateOnly))
 		}
-		for _, day := range days {
+		for i, day := range days {
 			if err := ctx.Err(); err != nil {
 				s.log.WarnContext(ctx, "stop requested or time is up, stopping before next day", "namespace", ns.Name, "next_day", day.Format(time.DateOnly))
 				return errors.Join(append(errs, err)...)
 			}
+			s.log.InfoContext(ctx, "dump day started", "namespace", ns.Name, "day", day.Format(time.DateOnly),
+				"progress", fmt.Sprintf("%d/%d", i+1, len(days)))
 			// Ngày đang dump không bị huỷ theo ctx của lượt: chạy nốt, chỉ bị giới hạn bởi dump.grace.
 			err := s.dumpDayGraceful(ctx, ns, day)
 			if err != nil {
@@ -230,6 +232,7 @@ func (s *Service) DumpDay(ctx context.Context, ns configs.Namespace, day time.Ti
 	// Gom các dòng liên tiếp cùng key (nguồn đã sắp theo key) thành một mảng JSON.
 	var key, group []byte
 	has := false
+	prog := newProgress(s.log, s.cfg.Dump.ProgressInterval, "namespace", ns.Name, "day", day.Format(time.DateOnly))
 	flush := func() error {
 		if !has {
 			return nil
@@ -241,8 +244,10 @@ func (s *Service) DumpDay(ctx context.Context, ns configs.Namespace, day time.Ti
 		if has && bytes.Equal(k, key) {
 			group = append(group, ',')
 			group = append(group, record...)
+			prog.row(ctx, false)
 			return nil
 		}
+		prog.row(ctx, true)
 		if err := flush(); err != nil {
 			return err
 		}
@@ -257,17 +262,27 @@ func (s *Service) DumpDay(ctx context.Context, ns configs.Namespace, day time.Ti
 	if err := flush(); err != nil {
 		return err
 	}
+	streamDur := time.Since(start)
+	s.log.InfoContext(ctx, "dump day stream done, finishing archive", "namespace", ns.Name, "day", day.Format(time.DateOnly),
+		"rows", st.Rows, "keys", prog.keys, "duration", streamDur.Round(time.Millisecond).String())
+
+	t := time.Now()
 	stats, err := w.Finish()
 	if err != nil {
 		return err
 	}
+	finishDur := time.Since(t)
 	ok = true
 	defer os.RemoveAll(local)
 
+	s.log.InfoContext(ctx, "publishing archive to NAS", "namespace", ns.Name, "day", day.Format(time.DateOnly),
+		"bytes", stats.Bytes, "path", dst)
+	t = time.Now()
 	res, err := archive.Publish(ctx, local, dst)
 	if err != nil {
 		return err
 	}
+	publishDur := time.Since(t)
 	if res.Orphan != "" {
 		s.log.WarnContext(ctx, "archive with the same name already on NAS (not in catalog), moved aside as orphan for operators to check",
 			"namespace", ns.Name, "day", day.Format(time.DateOnly), "orphan", res.Orphan)
@@ -280,6 +295,8 @@ func (s *Service) DumpDay(ctx context.Context, ns configs.Namespace, day time.Ti
 	}
 	s.log.InfoContext(ctx, "dump day done", "namespace", ns.Name, "day", day.Format(time.DateOnly), "rows", st.Rows,
 		"keys", stats.Records, "skipped_null_key", st.SkippedNullKey, "bytes", stats.Bytes, "path", dst,
-		"duration", time.Since(start).Round(time.Millisecond).String())
+		"duration", time.Since(start).Round(time.Millisecond).String(),
+		"stream", streamDur.Round(time.Millisecond).String(), "finish", finishDur.Round(time.Millisecond).String(),
+		"publish", publishDur.Round(time.Millisecond).String())
 	return nil
 }
