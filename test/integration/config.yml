@@ -6,10 +6,12 @@ timezone: Asia/Ho_Chi_Minh
 api:
   addr: ":8080"
   swagger: false
+  admin_api_key: e2e-admin-key # khớp adminKey trong e2e_test.go
 
 dump:
   schedule: "@every 5s"
   timeout: 5m
+  progress_interval: 1ms # log tiến trình ở mỗi lần kiểm (mỗi 10k dòng)
 
 lookup:
   schedule: "@every 1s"

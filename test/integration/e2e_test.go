@@ -21,6 +21,7 @@ const (
 	root        = "../.."
 	composeFile = "docker-compose.test.yml"
 	apiURL      = "http://127.0.0.1:18080"
+	adminKey    = "e2e-admin-key"        // api.admin_api_key trong test/integration/config.yml
 	sourcePort  = 1523                   // oracle-source trên máy host
 	nasDir      = "data/integration/nas" // so với thư mục gốc repo, khớp volume trong docker-compose.test.yml
 	prefix      = "ibft2"
@@ -42,7 +43,9 @@ func TestE2E(t *testing.T) {
 	env := append(os.Environ(), "E2E_START_DATE="+day, "E2E_NAMESPACE="+ns)
 	t.Cleanup(func() {
 		if t.Failed() {
-			dumpLogs(t, env, "migrate", "coldboy")
+			dumpLogs(t, env, "", "migrate", "coldboy")
+		} else {
+			dumpLogs(t, env, `"component":"dump"`, "coldboy")
 		}
 		compose(t, env, "down", "-v", "--remove-orphans")
 		note(t, "containers removed; archive kept at %s", filepath.Join(nas, ns))
@@ -141,8 +144,13 @@ func TestE2E(t *testing.T) {
 			validated++
 			total += compareSnapshot(t, key, cb.Snapshot, byKey[key], types)
 		}
-		if total != len(data)-1 {
-			errorf(t, "records received via webhook %d, want %d (all rows except the NULL-key row)", total, len(data)-1)
+		// scripts/gen cũng sinh dòng key NULL (~0,05%), nên đếm số dòng có key thay vì trừ cứng 1.
+		want := 0
+		for _, recs := range byKey {
+			want += len(recs)
+		}
+		if total != want {
+			errorf(t, "records received via webhook %d, want %d (all rows with a non-NULL key)", total, want)
 		}
 		if n := len(byKey[data[0][keyColumn]]); n < 2 {
 			errorf(t, "duplicate key must have >= 2 records, got %d", n)

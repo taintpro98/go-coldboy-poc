@@ -44,8 +44,8 @@ func compose(t *testing.T, env []string, args ...string) error {
 }
 
 // dumpLogs in log của từng service khi test lỗi, trước khi xoá container. Bỏ các dòng lặp của lịch chạy
-// ("run started"/"run done") để thấy log nghiệp vụ.
-func dumpLogs(t *testing.T, env []string, services ...string) {
+// ("run started"/"run done") để thấy log nghiệp vụ. filter khác rỗng: chỉ giữ dòng chứa nó.
+func dumpLogs(t *testing.T, env []string, filter string, services ...string) {
 	for _, svc := range services {
 		cmd := exec.Command("docker", "compose", "-f", composeFile, "logs", "--no-color", "--tail", "400", svc)
 		cmd.Dir, cmd.Env = root, env
@@ -54,6 +54,9 @@ func dumpLogs(t *testing.T, env []string, services ...string) {
 		for _, line := range strings.Split(string(out), "\n") {
 			if strings.Contains(line, `"msg":"run started"`) || strings.Contains(line, `"msg":"run done"`) ||
 				strings.Contains(line, `"component":"fx"`) {
+				continue
+			}
+			if filter != "" && !strings.Contains(line, filter) {
 				continue
 			}
 			keep = append(keep, line)
@@ -201,7 +204,10 @@ var client = &http.Client{Timeout: 10 * time.Second}
 func post(t *testing.T, path string, body, out any) {
 	t.Helper()
 	b, _ := json.Marshal(body)
-	resp, err := client.Post(apiURL+path, "application/json", bytes.NewReader(b))
+	req, _ := http.NewRequest(http.MethodPost, apiURL+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	setAdminAuth(req, path)
+	resp, err := client.Do(req)
 	must(t, err)
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
@@ -213,10 +219,18 @@ func post(t *testing.T, path string, body, out any) {
 	}
 }
 
+// setAdminAuth gắn Basic auth admin cho route /v1/admin.
+func setAdminAuth(req *http.Request, path string) {
+	if strings.HasPrefix(path, "/v1/admin") {
+		req.SetBasicAuth("admin", adminKey)
+	}
+}
+
 func expectStatus(t *testing.T, method, path, body string, want int) {
 	t.Helper()
 	req, _ := http.NewRequest(method, apiURL+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	setAdminAuth(req, path)
 	resp, err := client.Do(req)
 	must(t, err)
 	resp.Body.Close()
